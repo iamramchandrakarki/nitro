@@ -104,7 +104,12 @@ describe("runtime: async plugins", () => {
 function createApp(config: H3Core["config"]): NitroApp {
   const h3 = new H3Core(config);
   h3["~findRoute"] = () => ({ data: { handler: () => "ok" } }) as any;
-  return { h3, fetch: (req) => h3.fetch(req) };
+  return {
+    h3,
+    fetch: (req) => h3.fetch(req),
+    registerStartupCheck: () => {},
+    registerReadinessCheck: () => {},
+  };
 }
 
 async function trackUnhandledRejections(fn: () => Promise<void>): Promise<unknown[]> {

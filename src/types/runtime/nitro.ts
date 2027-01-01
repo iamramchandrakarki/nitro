@@ -19,7 +19,17 @@ export interface NitroApp {
    * Requests to `fetch` are held until then automatically.
    */
   ready?: Promise<void>;
+  /** @experimental Register a named check for startup and readiness probes. */
+  registerStartupCheck: (name: string, check: NitroHealthCheck) => void;
+  /** @experimental Register a named dependency check evaluated by every readiness probe. */
+  registerReadinessCheck: (name: string, check: NitroHealthCheck) => void;
 }
+
+/**
+ * A health check is UP when it returns or resolves and DOWN when it throws or rejects.
+ * Returned values are ignored and never included in probe responses.
+ */
+export type NitroHealthCheck = () => unknown;
 
 /**
  * A Nitro runtime plugin function.

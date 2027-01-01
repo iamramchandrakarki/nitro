@@ -1,4 +1,5 @@
 import type { Nitro } from "nitro/types";
+import { joinURL, withLeadingSlash, withoutTrailingSlash } from "ufo";
 
 export default function app(nitro: Nitro) {
   return {
@@ -9,7 +10,15 @@ export default function app(nitro: Nitro) {
       const hasRoutedMiddleware = nitro.routing.routedMiddleware.hasRoutes();
       const hasGlobalMiddleware = nitro.routing.globalMiddleware.length > 0;
       const hasPlugins = nitro.options.plugins.length > 0;
-      const hasHooks = nitro.options.features?.runtimeHooks ?? hasPlugins;
+      const hasHealthCheck = !!nitro.options.healthCheck?.enabled;
+      const hasRuntimeHooks = nitro.options.features?.runtimeHooks ?? hasPlugins;
+      const hasHooks = hasRuntimeHooks || hasHealthCheck;
+      const healthCheckPath = hasHealthCheck
+        ? joinURL(
+            nitro.options.baseURL || "/",
+            withoutTrailingSlash(withLeadingSlash(nitro.options.healthCheck.path || "/healthz"))
+          )
+        : undefined;
       const hasAsyncContext = !!nitro.options.experimental.asyncContext;
       const routeMethods = new Set(
         nitro.routing.routes.routes.filter((r) => r.method).map((r) => r.method.toUpperCase())
@@ -76,7 +85,7 @@ export default function app(nitro: Nitro) {
       }
       code.push(`      return errorHandler(error, event);`, `    },`, `  });`);
 
-      if (hasHooks) {
+      if (hasRuntimeHooks) {
         code.push(
           ``,
           `  h3App.config.onRequest = (event) => {`,
@@ -114,14 +123,20 @@ export default function app(nitro: Nitro) {
 
       code.push(
         ``,
-        `  return {`,
+        `  const app = {`,
         `    fetch: appHandler,`,
         `    h3: h3App,`,
         `    hooks: ${hasHooks ? "hooks" : "undefined"},`,
         `    captureError,`,
-        `  };`,
-        `}`
+        `    registerStartupCheck: () => {},`,
+        `    registerReadinessCheck: () => {},`,
+        `  };`
       );
+      if (healthCheckPath) {
+        imports.push(`import { initHealthCheck } from "#nitro/runtime/health-check";`);
+        code.push(`  initHealthCheck(app, ${JSON.stringify(healthCheckPath)});`);
+      }
+      code.push(`  return app;`, `}`);
 
       // --- initNitroPlugins() ---
 

@@ -264,6 +264,19 @@ export interface NitroOptions extends PresetOptions {
   cache: NitroCacheConfig;
 
   /**
+   * @experimental
+   * Lifecycle health probe endpoints. Disabled by default.
+   *
+   * @see https://nitro.build/docs/lifecycle#health-probes
+   */
+  healthCheck: {
+    /** Enable the lifecycle health endpoints. @default false */
+    enabled: boolean;
+    /** Base path for `/startup`, `/liveness` and `/readiness`. @default "/healthz" */
+    path: string;
+  };
+
+  /**
    * Database connection configurations.
    *
    * Requires `experimental.database: true`.
@@ -1183,6 +1196,7 @@ export interface NitroConfig
         | "renderer"
         | "output"
         | "tracingChannel"
+        | "healthCheck"
       >
     >,
     C12InputConfig<NitroConfig> {
@@ -1224,6 +1238,7 @@ export interface NitroConfig
   renderer?: false | NitroOptions["renderer"];
   output?: Partial<NitroOptions["output"]>;
   tracingChannel?: boolean | TracingChannelOptions;
+  healthCheck?: Partial<NitroOptions["healthCheck"]>;
 }
 
 // ------------------------------------------------------------

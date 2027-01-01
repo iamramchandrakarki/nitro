@@ -27,6 +27,8 @@ export function createNitroApp(): NitroApp {
     h3: h3App,
     hooks: undefined,
     captureError,
+    registerStartupCheck: () => {},
+    registerReadinessCheck: () => {},
   };
 }
 

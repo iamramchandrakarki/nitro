@@ -25,6 +25,7 @@ export const NitroDefaults: NitroConfig = {
   kv: {},
   devStorage: {},
   cache: {},
+  healthCheck: { enabled: false, path: "/healthz" },
   publicAssets: [],
   serverAssets: [],
   plugins: [],
