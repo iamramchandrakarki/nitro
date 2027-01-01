@@ -6,6 +6,7 @@ import type { ExternalsTraceOptions } from "nf3";
 import { virtualTemplates } from "./virtual/_all.ts";
 import { unwasm } from "unwasm/plugin";
 import { routeMeta } from "./plugins/route-meta.ts";
+import { routeConfig } from "./route-config.ts";
 import { serverMain } from "./plugins/server-main.ts";
 import { virtual, virtualDeps } from "./plugins/virtual.ts";
 import { sourcemap } from "./plugins/sourcemap.ts";
@@ -54,6 +55,9 @@ export async function baseBuildPlugins(nitro: Nitro, base: BaseBuildConfig) {
   if (nitro.options.experimental.openAPI) {
     plugins.push(await routeMeta(nitro));
   }
+
+  // Static route exports
+  plugins.push(...routeConfig(nitro));
 
   // Replace
   plugins.push(replace(base.replacements, base));

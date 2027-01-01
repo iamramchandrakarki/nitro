@@ -1,4 +1,9 @@
-import type { Nitro, NitroRouteTargetBuild, NitroRouteTargetBuilds } from "nitro/types";
+import type {
+  Nitro,
+  NitroRouteTarget,
+  NitroRouteTargetBuild,
+  NitroRouteTargetBuilds,
+} from "nitro/types";
 import { resolve } from "pathe";
 import { createRouteTargetNitro } from "../../build/route-targets.ts";
 import { writeFile } from "../../utils/fs.ts";
@@ -9,9 +14,10 @@ import { getVercelFunctionName, getVercelTargetRoutes } from "./route-target-rou
 export async function prepareVercelRouteTargets(opts: {
   nitro: Nitro;
   targets: string[];
+  routeTargets?: Record<string, NitroRouteTarget>;
 }): Promise<NitroRouteTargetBuilds> {
   const { nitro } = opts;
-  const routeTargets = nitro.options.experimental.routeTargets!;
+  const routeTargets = opts.routeTargets || nitro.options.experimental.routeTargets!;
   const targets = new Map<string, NitroRouteTargetBuild>();
   try {
     for (const target of opts.targets) {
@@ -21,6 +27,7 @@ export async function prepareVercelRouteTargets(opts: {
         _routeTarget: target,
         entry: nitro.options.entry.replace(/\.node$/, ".web"),
         node: false,
+        experimental: { ...nitro.options._config.experimental, routeTargets },
         vercel: {
           ...nitro.options._config.vercel,
           entryFormat: "web",

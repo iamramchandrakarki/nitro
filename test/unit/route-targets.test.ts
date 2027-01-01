@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "pathe";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNitro } from "../../src/nitro.ts";
 import { build } from "../../src/build/build.ts";
 import { prepare } from "../../src/build/prepare.ts";
@@ -8,6 +8,7 @@ import { copyPublicAssets } from "../../src/build/assets.ts";
 import type { VercelBuildConfigV3, VercelBuildRoute } from "../../src/presets/vercel/types.ts";
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(cleanup.splice(0).map((dispose) => dispose()));
 });
 
@@ -64,9 +65,7 @@ describe("Vercel multi-target production builds", () => {
       expect(nitro._routeTargets?.targets.size).toBe(1);
       expect(
         JSON.parse(await readFile(join(rootDir, ".vercel/output/nitro.json"), "utf8"))
-      ).toMatchObject({
-        preset: "vercel",
-      });
+      ).toMatchObject({ preset: "vercel" });
       expect(await readFile(join(rootDir, ".vercel/output/static/fixture.txt"), "utf8")).toBe(
         "shared-public-asset"
       );
@@ -76,6 +75,78 @@ describe("Vercel multi-target production builds", () => {
     },
     120_000
   );
+
+  it.each(["rollup", "rolldown"] as const)(
+    "extracts static route runtime config with %s",
+    async (builder) => {
+      const { nitro, rootDir, closeCalls } = await createFixture(builder, false, true);
+      await prepare(nitro);
+      await copyPublicAssets(nitro);
+      await build(nitro);
+      expect(nitro.options.experimental.routeTargets).toBeUndefined();
+      expect(nitro._routeTargets?.targets.size).toBe(1);
+      expect(closeCalls).toEqual(["edge"]);
+      expect(
+        JSON.parse(
+          await readFile(
+            join(rootDir, ".vercel/output/functions/__edge.func/.vc-config.json"),
+            "utf8"
+          )
+        )
+      ).toMatchObject({ runtime: "edge", handler: "index.mjs" });
+      const primaryConfig = JSON.parse(
+        await readFile(
+          join(rootDir, ".vercel/output/functions/__server.func/.vc-config.json"),
+          "utf8"
+        )
+      );
+      expect(primaryConfig.runtime).not.toBe("edge");
+      const config = await readConfig(rootDir);
+      for (const path of ["/edge", "/resource/:id"]) {
+        expect(
+          getTargetRoutes(config, "/__edge").some((route) => new RegExp(route.src).test(path))
+        ).toBe(true);
+      }
+      expect(
+        getTargetRoutes(config, "/__edge").some((route) => new RegExp(route.src).test("/node"))
+      ).toBe(false);
+      expect(getTargetRoutes(config, "/__server")).toHaveLength(1);
+      const { default: node } = await import(
+        join(rootDir, ".vercel/output/functions/__server.func/index.mjs")
+      );
+      const response = await node.fetch(new Request("http://localhost/node"));
+      expect(await response.text()).toContain("node-only");
+    },
+    120_000
+  );
+
+  it("warns and ignores unrelated dynamic route config without executing it", async () => {
+    const { nitro, rootDir } = await createFixture("rollup", false, "dynamic");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await prepare(nitro);
+    await build(nitro);
+    expect((globalThis as Record<string, unknown>).__nitroRouteConfigExecuted).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("unsupported route runtime config"));
+    expect(nitro._routeTargets).toBeUndefined();
+    await expect(
+      readFile(join(rootDir, ".vercel/output/functions/__edge.func/.vc-config.json"), "utf8")
+    ).rejects.toThrow();
+    const { default: node } = await import(
+      join(rootDir, ".vercel/output/functions/__server.func/index.mjs")
+    );
+    const response = await node.fetch(new Request("http://localhost/node"));
+    expect(await response.text()).toContain("node-only");
+  }, 120_000);
+
+  it("rejects dynamic config when a target runtime cannot be determined", async () => {
+    const { nitro } = await createFixture("rollup", false, "dynamic-target");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await prepare(nitro);
+    await expect(build(nitro)).rejects.toThrow(
+      "Cannot target routes with unsupported runtime config"
+    );
+    expect((globalThis as Record<string, unknown>).__nitroRouteConfigExecuted).toBeUndefined();
+  }, 120_000);
 
   it("closes prepared targets once when a later target fails to initialize", async () => {
     const { nitro, closeCalls } = await createFixture("rollup", true);
@@ -104,24 +175,44 @@ describe("Vercel multi-target production builds", () => {
   }, 120_000);
 });
 
-async function createFixture(builder: "rollup" | "rolldown", multiTarget: boolean) {
+async function createFixture(
+  builder: "rollup" | "rolldown",
+  multiTarget: boolean,
+  withRouteDeclarations: boolean | "dynamic" | "dynamic-target" = false
+) {
   const closeCalls: string[] = [];
   await mkdir(resolve(".tmp"), { recursive: true });
   const rootDir = await mkdtemp(resolve(".tmp", "route-targets-"));
-  const files = {
+  const files: Record<string, string> = {
     "public/fixture.txt": "shared-public-asset",
     "server/routes/edge.ts": `import { defineEventHandler } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "edge-only");`,
+    "server/routes/edge.post.ts": `import { defineEventHandler } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "edge-only");`,
     "server/routes/node.ts": `import { defineEventHandler } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "node-only");`,
     "server/routes/resource/[id].get.ts": `import { defineEventHandler, getRouterParam } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "resource:" + getRouterParam(event, "id"));`,
     "server/routes/articles/[...slug].get.ts": `import { defineEventHandler, getRouterParam } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "article:" + getRouterParam(event, "slug"));`,
     "server/routes/[...fallback].ts": `import { defineEventHandler } from "nitro/h3"; export default defineEventHandler((event) => event.context.middleware + "fallback:none");`,
     "server/middleware/global.ts": `import { defineEventHandler } from "nitro/h3"; export default defineEventHandler((event) => { event.context.middleware = "global-middleware:"; });`,
   };
+  if (withRouteDeclarations === true) {
+    files["server/routes/edge.ts"] =
+      `export const config = { runtime: "edge" }; ${files["server/routes/edge.ts"]}`;
+    files["server/routes/edge.post.ts"] =
+      `export const config = { runtime: "edge" }; ${files["server/routes/edge.post.ts"]}`;
+    files["server/routes/node.ts"] =
+      `export const config = { runtime: "nodejs" }; ${files["server/routes/node.ts"]}`;
+    files["server/routes/resource/[id].get.ts"] =
+      `export const config = { runtime: "edge" }; ${files["server/routes/resource/[id].get.ts"]}`;
+  }
+  if (withRouteDeclarations === "dynamic" || withRouteDeclarations === "dynamic-target") {
+    const path = withRouteDeclarations === "dynamic" ? "dynamic" : "dynamic-target";
+    files[`server/routes/${path}.ts`] =
+      `export const config = { runtime: (globalThis.__nitroRouteConfigExecuted = true, "edge") }; import { defineEventHandler } from "nitro/h3"; export default defineEventHandler(() => "dynamic");`;
+  }
   await Promise.all(
     Object.entries(files).map(async ([file, content]) => {
       const path = join(rootDir, file);
       await mkdir(join(path, ".."), { recursive: true });
-      await import("node:fs/promises").then(({ writeFile }) => writeFile(path, content));
+      await writeFile(path, content);
     })
   );
   const nitro = await createNitro({
@@ -132,10 +223,16 @@ async function createFixture(builder: "rollup" | "rolldown", multiTarget: boolea
     builder,
     serveStatic: false,
     experimental: {
-      ...(multiTarget
+      ...(multiTarget || withRouteDeclarations === "dynamic-target"
         ? {
             routeTargets: {
-              edge: { runtime: "edge", routes: ["/edge", "/resource/:id", "/articles/**"] },
+              edge: {
+                runtime: "edge",
+                routes:
+                  withRouteDeclarations === "dynamic-target"
+                    ? ["/dynamic-target"]
+                    : ["/edge", "/resource/:id", "/articles/**"],
+              },
             },
           }
         : {}),

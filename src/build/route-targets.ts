@@ -5,7 +5,10 @@ import { createNitro } from "../nitro.ts";
 const targetBuilds = new WeakMap<Nitro, NitroRouteTargetBuilds>();
 
 /** Prepare secondary production contexts without changing a normal build. @internal */
-export async function prepareRouteTargets(nitro: Nitro): Promise<void> {
+export async function prepareRouteTargets(
+  nitro: Nitro,
+  targets = nitro.options.experimental.routeTargets
+): Promise<void> {
   if (
     nitro.options._routeTarget ||
     nitro.options.preset === "nitro-prerender" ||
@@ -13,8 +16,8 @@ export async function prepareRouteTargets(nitro: Nitro): Promise<void> {
   ) {
     return;
   }
-  const targets = Object.keys(nitro.options.experimental.routeTargets || {});
-  if (!targets.length) {
+  const targetNames = Object.keys(targets || {});
+  if (!targetNames.length) {
     return;
   }
   if (nitro.options.dev || nitro.options.static) {
@@ -23,8 +26,11 @@ export async function prepareRouteTargets(nitro: Nitro): Promise<void> {
   if (nitro.options.builder !== "rollup" && nitro.options.builder !== "rolldown") {
     throw new Error("Route targets currently require the `rollup` or `rolldown` builder.");
   }
-  const { prepareVercelRouteTargets } = await resolveRouteTargetProvider(nitro);
-  targetBuilds.set(nitro, await prepareVercelRouteTargets({ nitro, targets }));
+  const { prepareVercelRouteTargets } = await resolveRouteTargetProvider(nitro, targets);
+  targetBuilds.set(
+    nitro,
+    await prepareVercelRouteTargets({ nitro, targets: targetNames, routeTargets: targets })
+  );
   nitro.hooks.hookOnce("close", () => discardRouteTargets(nitro));
 }
 
@@ -55,11 +61,14 @@ export async function buildRouteTargets(nitro: Nitro): Promise<void> {
   }
 }
 
-async function resolveRouteTargetProvider(nitro: Nitro) {
+async function resolveRouteTargetProvider(
+  nitro: Nitro,
+  targets = nitro.options.experimental.routeTargets
+) {
   if (nitro.options.preset !== "vercel") {
     throw new Error("Route targets currently require the `vercel` preset.");
   }
-  for (const [target, config] of Object.entries(nitro.options.experimental.routeTargets || {})) {
+  for (const [target, config] of Object.entries(targets || {})) {
     if (config.runtime !== "edge") {
       throw new Error(`Route target \`${target}\` must use the \`edge\` runtime.`);
     }

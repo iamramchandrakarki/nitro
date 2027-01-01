@@ -52,6 +52,22 @@ Steps 2 and 3 follow the same precedence as Vercel.
 }
 ```
 
+## Per-route runtime
+
+With the `rollup` or `rolldown` builder, a route handler can statically opt into an Edge function with a named `config` export. Other routes remain in the primary Node.js or Bun server function.
+
+```ts [server/routes/edge.ts]
+export const config = { runtime: "edge" };
+
+export default defineEventHandler(() => {
+  return "Runs at the edge";
+});
+```
+
+Use `runtime: "nodejs"` to explicitly select the primary server function. The `runtime` value must be a static string literal. Nested objects and non-exported values are never evaluated. Unsupported runtime declarations are ignored with a warning unless their route matches a target, which fails the build. Use `experimental.routeTargets` for manual route assignments.
+
+Overlapping route patterns with different runtimes fail the build rather than emit an ambiguous deployment.
+
 ## Bun runtime
 
 :read-more{title="Vercel" to="https://vercel.com/docs/functions/runtimes/bun"}
