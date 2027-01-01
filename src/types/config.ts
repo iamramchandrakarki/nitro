@@ -42,6 +42,9 @@ import type { CommonJSOptions } from "./_bundler.ts";
 import type { RollupConfig } from "./build.ts";
 import type { NormalizedRouteRules, RouteRuleConfig } from "./route-rules.ts";
 import type { JsonValue, OptionalDepType, SerializableOptions } from "./_utils.ts";
+import type { NitroRuntimeConfigSchema } from "./_standard-schema.ts";
+
+export type { NitroRuntimeConfigSchema } from "./_standard-schema.ts";
 
 /**
  * Fully resolved Nitro options available on `nitro.options`.
@@ -145,6 +148,13 @@ export interface NitroOptions extends PresetOptions {
    * @see https://nitro.build/config/general#runtimeconfig
    */
   runtimeConfig: NitroRuntimeConfig;
+
+  /**
+   * @experimental
+   * Standard Schema used to validate runtime config after environment overrides when
+   * loading Nitro. The schema is not serialized, and transformed results do not replace runtime config.
+   */
+  runtimeConfigSchema?: NitroRuntimeConfigSchema;
 
   // Dirs
 

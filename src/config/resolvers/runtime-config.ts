@@ -1,9 +1,13 @@
 import { defu } from "defu";
 
 import type { NitroConfig, NitroOptions, NitroRuntimeConfig } from "nitro/types";
+import { omitRuntimeConfigSchema, validateRuntimeConfig } from "./_runtime-config-schema.ts";
 
 export async function resolveRuntimeConfigOptions(options: NitroOptions) {
+  const schema = options.runtimeConfigSchema;
   options.runtimeConfig = normalizeRuntimeConfig(options);
+  omitRuntimeConfigSchema(options);
+  validateRuntimeConfig(options.runtimeConfig, schema, process.env);
 }
 
 export function normalizeRuntimeConfig(config: NitroConfig) {
