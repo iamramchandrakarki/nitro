@@ -177,7 +177,7 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     }
   });
 
-  it("does not send an ordinary upstream request while resolving an HTTP proxy target", async () => {
+  it("does not send an ordinary upstream request while resolving an env-expanded HTTP proxy target", async () => {
     const requestsBefore = upstreamRequests;
     const socket = await connect("/external-http/hello?hello=world");
     expect(JSON.parse(await nextMessage(socket))).toMatchObject({

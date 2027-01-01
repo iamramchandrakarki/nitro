@@ -1,8 +1,9 @@
 // Nitro's `cache` rule handler for the compiled route-rules matcher (see
 // `src/build/virtual/routing.ts`). The built-in handlers (`headers`,
-// `redirect`, `proxy`, `cors`) are imported straight from `h3/rules` by the
-// compiler's default preset; only `cache` is overridden here so it stays bound
-// to Nitro's cache storage (`cache` config), defaults and stable cache keys.
+// `redirect`, `cors`) are imported straight from `h3/rules` by the compiler's
+// default preset (`proxy` is wrapped in `./route-rule-proxy.ts`); `cache` is
+// overridden here so it stays bound to Nitro's cache storage (`cache` config),
+// defaults and stable cache keys.
 import type { RuleHandler } from "h3/rules";
 import { createOcacheRuleHandler } from "h3/rules/cache";
 import { FastResponse } from "srvx";

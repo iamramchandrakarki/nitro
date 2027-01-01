@@ -6,8 +6,9 @@ import { composeMiddleware, HTTPError } from "h3";
 import { HookableCore } from "hookable";
 import type { MatchedRouteRules } from "h3/rules";
 import { createMatcherFromFind, memoizeRouteRulesMatcher } from "h3/rules";
-import { createSubRequest, type FetchContext } from "./sub-request.ts";
+import { createSubRequest, extendFetchContext, type FetchContext } from "./sub-request.ts";
 import { resolveWebSocketProxy } from "./ws-proxy.ts";
+import { websocketProxyResolutionContext } from "./websocket-proxy-marker.ts";
 
 // IMPORTANT: virtual imports and user code should be imported last to avoid initialization order issues
 import { findRouteRules } from "#nitro/virtual/routing";
@@ -77,17 +78,34 @@ export async function resolveWebsocketHooks(
   // The `crossws` property on the response is best-effort only: any staged
   // response header (a `headers` route rule, CORS, ...) makes h3 rebuild the
   // response, and a rebuild carries none of the original's own properties.
-  const res = (await serverFetch(
+  // Keep the sub-request so hooks written on its context remain reachable.
+  const subReq = createSubRequest(
     target,
-    target === req.url ? undefined : { headers },
-    req
-  )) as Response & { crossws?: Partial<WebSocketHooks> };
-  const carrier = req as unknown as Record<symbol, Partial<WebSocketHooks> | undefined> & {
+    { headers },
+    extendFetchContext(req, websocketProxyResolutionContext())
+  );
+  const res = (await useNitroApp().fetch(subReq)) as Response & {
+    crossws?: Partial<WebSocketHooks>;
+  };
+  const carrier = subReq as unknown as Record<symbol, Partial<WebSocketHooks> | undefined> & {
     context?: Record<symbol, Partial<WebSocketHooks> | undefined>;
   };
-  const hooks = res.crossws ?? carrier[kWebSocketHooks] ?? carrier.context?.[kWebSocketHooks];
+  const parentCarrier = req as unknown as Record<symbol, Partial<WebSocketHooks> | undefined> & {
+    context?: Record<symbol, Partial<WebSocketHooks> | undefined>;
+  };
+  const hooks =
+    res.crossws ??
+    carrier[kWebSocketHooks] ??
+    carrier.context?.[kWebSocketHooks] ??
+    parentCarrier[kWebSocketHooks] ??
+    parentCarrier.context?.[kWebSocketHooks];
   if (hooks && (res.ok || res.status === 101 || res.status === 426)) {
     return hooks;
+  }
+  // A middleware or route rule that rejected or redirected the request must
+  // not fall through to the proxy fallback.
+  if (!res.ok && res.status !== 404) {
+    return { upgrade: () => res };
   }
   if (useProxy && import.meta._websocket) {
     const { matchedRules } = getRouteRules(req.method, new URL(req.url).pathname);

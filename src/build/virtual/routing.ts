@@ -28,7 +28,10 @@ export default function routing(nitro: Nitro) {
       const serverEntryHasDefault = !!webServerEntry && (await hasServerEntryDefaultExport(nitro));
 
       const routeRulesModule = compileRouteRules(nitro.options.routeRules, {
-        runtimeRules: { cache: "#nitro/runtime/route-rule-handlers" },
+        runtimeRules: {
+          cache: "#nitro/runtime/route-rule-handlers",
+          proxy: "#nitro/runtime/route-rule-proxy",
+        },
         baseURL: nitro.options.baseURL,
         preMerge: true,
       });
