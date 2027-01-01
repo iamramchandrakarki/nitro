@@ -7,6 +7,7 @@ import { HookableCore } from "hookable";
 import type { MatchedRouteRules } from "h3/rules";
 import { createMatcherFromFind, memoizeRouteRulesMatcher } from "h3/rules";
 import { createSubRequest, type FetchContext } from "./sub-request.ts";
+import { resolveWebSocketProxy } from "./ws-proxy.ts";
 
 // IMPORTANT: virtual imports and user code should be imported last to avoid initialization order issues
 import { findRouteRules } from "#nitro/virtual/routing";
@@ -67,11 +68,20 @@ export function serverFetch(
 // via `getWebSocketHooks()` so core runtime keeps no import of `crossws`.
 const kWebSocketHooks: unique symbol = /* @__PURE__ */ Symbol.for("crossws.hooks");
 
-export async function resolveWebsocketHooks(req: ServerRequest): Promise<Partial<WebSocketHooks>> {
+export async function resolveWebsocketHooks(
+  req: ServerRequest,
+  target = req.url,
+  useProxy = true,
+  headers = req.headers
+): Promise<Partial<WebSocketHooks>> {
   // The `crossws` property on the response is best-effort only: any staged
   // response header (a `headers` route rule, CORS, ...) makes h3 rebuild the
   // response, and a rebuild carries none of the original's own properties.
-  const res = (await serverFetch(req)) as Response & { crossws?: Partial<WebSocketHooks> };
+  const res = (await serverFetch(
+    target,
+    target === req.url ? undefined : { headers },
+    req
+  )) as Response & { crossws?: Partial<WebSocketHooks> };
   const carrier = req as unknown as Record<symbol, Partial<WebSocketHooks> | undefined> & {
     context?: Record<symbol, Partial<WebSocketHooks> | undefined>;
   };
@@ -79,7 +89,20 @@ export async function resolveWebsocketHooks(req: ServerRequest): Promise<Partial
   if (hooks && (res.ok || res.status === 101 || res.status === 426)) {
     return hooks;
   }
+  if (useProxy && import.meta._websocket) {
+    const { matchedRules } = getRouteRules(req.method, new URL(req.url).pathname);
+    if (matchedRules.proxy?.options) {
+      return resolveWebSocketProxy(req, matchedRules.proxy, (target, headers) =>
+        resolveWebsocketHooks(req, target, false, headers)
+      ).catch((error) => ({ upgrade: () => proxyUpgradeError(error) }));
+    }
+  }
   return { upgrade: () => res };
+}
+
+function proxyUpgradeError(error: unknown): Response {
+  const status = error instanceof HTTPError && error.status === 400 ? 400 : 503;
+  return new Response(null, { status, statusText: "WebSocket proxy is unavailable" });
 }
 
 /**
