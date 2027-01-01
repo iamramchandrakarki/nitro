@@ -32,6 +32,21 @@
       "dev": false,
       "projectOnly": true
     },
+    "firebase-admin": {
+      "version": "^14.7.0",
+      "reason": "Firebase Hosting with Cloud Functions 2nd gen",
+      "dev": false,
+      "autoInstall": true,
+      "projectOnly": true
+    },
+    "firebase-functions": {
+      "version": "^7.4.1",
+      "reason": "Firebase Hosting with Cloud Functions 2nd gen",
+      "dev": false,
+      "autoInstall": true,
+      "runtime": true,
+      "projectOnly": true
+    },
     "@vercel/queue": { "version": "^0.12.1", "reason": "Vercel Queues", "types": true },
     "xml2js": {
       "version": "^0.6.2",

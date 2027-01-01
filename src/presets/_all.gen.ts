@@ -13,6 +13,7 @@ import _deno from "./deno/preset.ts";
 import _digitalocean from "./digitalocean/preset.ts";
 import _edgeone from "./edgeone/preset.ts";
 import _firebase from "./firebase/preset.ts";
+import _firebaseFunctions from "./firebase-functions/preset.ts";
 import _flightcontrol from "./flightcontrol/preset.ts";
 import _genezio from "./genezio/preset.ts";
 import _heroku from "./heroku/preset.ts";
@@ -43,6 +44,7 @@ export default [
   ..._digitalocean,
   ..._edgeone,
   ..._firebase,
+  ..._firebaseFunctions,
   ..._flightcontrol,
   ..._genezio,
   ..._heroku,
