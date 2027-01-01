@@ -28,6 +28,7 @@ import type { DevServerAccessControlOptions } from "./dev.ts";
 import type { NitroHooks } from "./hooks.ts";
 import type { NitroModuleInput } from "./module.ts";
 import type { Nitro, NitroFrameworkInfo } from "./nitro.ts";
+import type { TaskQueueConfig } from "./task-queue.ts";
 import type { NitroOpenAPIConfig } from "./openapi.ts";
 export type { NitroOpenAPIConfig } from "./openapi.ts";
 import type { NitroPreset } from "./preset.ts";
@@ -427,6 +428,8 @@ export interface NitroOptions extends PresetOptions {
      * @see https://nitro.build/docs/tasks
      */
     tasks?: boolean;
+    /** Enable the persistent `queue` driver and its worker. */
+    taskQueue?: boolean;
 
     /**
      * Log Nitro tracing-channel spans to the console.
@@ -494,6 +497,9 @@ export interface NitroOptions extends PresetOptions {
    * @see https://nitro.build/docs/tasks
    */
   tasks: { [name: string]: { handler?: string; description?: string } };
+
+  /** Opt-in persistent task delivery via filesystem storage or Vercel Queues. */
+  queue: false | TaskQueueConfig;
 
   /**
    * Map of cron expressions to task name(s).

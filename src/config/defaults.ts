@@ -21,7 +21,7 @@ export const NitroDefaults: NitroConfig = {
 
   // Features
   features: {},
-  experimental: {},
+  experimental: { taskQueue: false },
   kv: {},
   devStorage: {},
   cache: {},
@@ -29,6 +29,7 @@ export const NitroDefaults: NitroConfig = {
   serverAssets: [],
   plugins: [],
   tasks: {},
+  queue: false,
   services: {},
   scheduledTasks: {},
   scheduler: {},

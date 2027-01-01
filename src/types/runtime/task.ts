@@ -1,7 +1,17 @@
 type MaybePromise<T> = T | Promise<T>;
 
+export interface TaskQueueExecutionMetadata {
+  id: string;
+  attempt: number;
+  maxAttempts: number;
+}
+
 /** @experimental */
-export interface TaskContext {}
+export interface TaskContext {
+  [key: string]: unknown;
+  /** Execution metadata for a persistent queue attempt. */
+  taskQueue?: TaskQueueExecutionMetadata;
+}
 
 /** @experimental */
 export interface TaskPayload {

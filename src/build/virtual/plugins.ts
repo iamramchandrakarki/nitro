@@ -6,6 +6,9 @@ export default function plugins(nitro: Nitro) {
     id: "#nitro/virtual/plugins",
     template: () => {
       const nitroPlugins = [...new Set(nitro.options.plugins)];
+      if (nitro.options.queue) {
+        nitroPlugins.unshift("#nitro/runtime/queue/_plugin");
+      }
 
       return /* js */ `
   ${nitroPlugins.map((plugin) => /* js */ `import _${hash(plugin)} from "${plugin}";`).join("\n")}

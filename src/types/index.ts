@@ -24,4 +24,5 @@ export * from "./prerender.ts";
 export * from "./preset.ts";
 export * from "./build.ts";
 export * from "./route-rules.ts";
+export * from "./task-queue.ts";
 export * from "./srvx.ts";

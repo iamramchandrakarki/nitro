@@ -17,6 +17,7 @@ import serverAssets from "./server-assets.ts";
 import serverEntry from "./server-entry.ts";
 import services from "./services.ts";
 import tasks from "./tasks.ts";
+import taskQueue from "./task-queue.ts";
 import tracing from "./tracing.ts";
 
 type VirtualTemplate = {
@@ -44,6 +45,7 @@ export function virtualTemplates(nitro: Nitro, _polyfills: string[]): VirtualTem
     serverEntry,
     services,
     tasks,
+    taskQueue,
     tracing,
   ].flatMap((t) => t(nitro, _polyfills));
 

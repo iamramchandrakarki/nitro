@@ -8,7 +8,7 @@ export default function app(nitro: Nitro) {
       const hasRouteRules = nitro.routing.routeRules.hasRoutes();
       const hasRoutedMiddleware = nitro.routing.routedMiddleware.hasRoutes();
       const hasGlobalMiddleware = nitro.routing.globalMiddleware.length > 0;
-      const hasPlugins = nitro.options.plugins.length > 0;
+      const hasPlugins = nitro.options.plugins.length > 0 || !!nitro.options.queue;
       const hasHooks = nitro.options.features?.runtimeHooks ?? hasPlugins;
       const hasAsyncContext = !!nitro.options.experimental.asyncContext;
       const routeMethods = new Set(

@@ -36,6 +36,8 @@ import { resolveUnenv } from "./resolvers/unenv.ts";
 import { resolveBuilder } from "./resolvers/builder.ts";
 import { resolveServicesOptions } from "./resolvers/services.ts";
 import { resolveTracingChannelOptions } from "./resolvers/tracing.ts";
+import { resolveExperimentalOptions } from "./resolvers/experimental.ts";
+import { resolveTaskQueueOptions } from "./resolvers/queue.ts";
 
 const configResolvers = [
   resolveCompatibilityOptions,
@@ -47,6 +49,8 @@ const configResolvers = [
   resolveExportConditionsOptions,
   resolveRuntimeConfigOptions,
   resolveOpenAPIOptions,
+  resolveExperimentalOptions,
+  resolveTaskQueueOptions,
   resolveURLOptions,
   resolveAssetsOptions,
   resolveKVOptions,

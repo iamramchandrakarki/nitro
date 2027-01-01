@@ -46,6 +46,7 @@
     "./runtime-config": "./dist/runtime/runtime-config.mjs",
     "./rsbuild": "./dist/rsbuild.mjs",
     "./rsbuild/types": "./lib/rsbuild.types.mjs",
+    "./queue": "./dist/runtime/queue.mjs",
     "./services": "./dist/runtime/services.mjs",
     "./storage": "./dist/runtime/storage.mjs",
     "./task": "./dist/runtime/task.mjs",
