@@ -17,11 +17,19 @@ For new sites, Netlify detects that you are using Nitro and sets the publish dir
 
 To add custom redirects, use [`routeRules`](/config/routing#routerules) or add a [`_redirects`](https://docs.netlify.com/routing/redirects/#syntax-for-the-redirects-file) file to your `public` directory.
 
-Route rule redirects are written to `_redirects` as [forced rules](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#shadowing) (`!`), so they also apply to paths where a file exists, such as prerendered pages. A path that a more specific route rule opts out of with `redirect: false` is written before the redirect as a rewrite to itself (or to the `404.html` page in static builds), so it is not redirected. This needs a rule without a method, in a path that `_redirects` can express. Otherwise the broader redirect is not forced (with a build warning): files under it are served, but other paths are still redirected. Rules from your own `_redirects` file come first and take precedence.
+Route rule redirects are written to `_redirects` as [forced rules](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#shadowing) (`!`), so they also apply to paths where a file exists, such as prerendered pages. A path that a more specific route rule opts out of with `redirect: false` is written before the redirect as a rewrite to itself (or to the `404.html` page in static builds), so it is not redirected. This needs a rule without a method, in a path that `_redirects` can express. Otherwise the broader redirect is not forced (with a build warning): files under it are served, but other paths are still redirected. Rules from your own `_redirects` file normally come first and take precedence. Guards added for access-controlled static assets come first to protect those files; other user rules retain their original order.
 
 To deploy, just push to your git repository [as you would normally do for Netlify](https://docs.netlify.com/configure-builds/get-started/).
 
 Nitro writes its output using the [Netlify Frameworks API](https://docs.netlify.com/build/frameworks/frameworks-api/): the server function to `.netlify/v1/functions`, edge functions to `.netlify/v1/edge-functions`, and deploy configuration to `.netlify/v1/config.json`. Static assets are written to `dist`.
+
+## Protected static assets
+
+Use the [`access` route rule](/docs/routing#request-access) to protect static assets before they reach Netlify's CDN or asset handling. For example, `"internal"` permits only trusted in-process `serverFetch` calls; `"external"` permits only requests originating externally. `false` explicitly removes an inherited restriction. This is request reachability, not user authentication.
+
+Netlify embeds protected files, including available compressed variants, in the function output. Protected files are limited to **1 MiB per file** and **10 MiB in total** for the build. Serve larger protected files through an application handler with an appropriate storage backend.
+
+Access-controlled static assets on Netlify require `serveStatic: true` or `serveStatic: "inline"`. `serveStatic: false` has no asset reader, so this combination is rejected during the build rather than silently exposing or losing the files.
 
 ::note
 Make sure the publish directory is set to `dist` when creating a new project.
