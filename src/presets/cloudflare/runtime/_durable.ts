@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import wsAdapter from "crossws/adapters/cloudflare";
+import wsAdapter from "nitro/websocket/cloudflare";
 import { augmentReq } from "./_module-handler.ts";
 
 import { useNitroApp, useNitroHooks } from "nitro/app";
@@ -61,6 +61,12 @@ export class $DurableObject extends DurableObject {
   override async webSocketMessage(client: WebSocket, message: ArrayBuffer | string) {
     if (import.meta._websocket) {
       return ws!.handleDurableMessage(this, client, message);
+    }
+  }
+
+  async webSocketPublish(topic: string, data: unknown, options: unknown) {
+    if (import.meta._websocket) {
+      return ws!.handleDurablePublish(this, topic, data, options);
     }
   }
 

@@ -1,7 +1,7 @@
 import "#nitro/virtual/polyfills";
 import type { ServerRequest } from "srvx";
 import { serve } from "srvx/deno";
-import wsAdapter from "crossws/adapters/deno";
+import wsAdapter from "nitro/websocket/deno";
 
 import { useNitroApp } from "nitro/app";
 import { startScheduleRunner } from "#nitro/runtime/task";

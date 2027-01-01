@@ -11,6 +11,7 @@ import { testCloseHook } from "./_close-hook.ts";
 import { testListenError } from "./_listen-error.ts";
 import { testUnixSocket } from "./_unix-socket.ts";
 import { waitForServer } from "./_wait-for-server.ts";
+import { testWebsocketPeers } from "./_websocket-peers.ts";
 
 // Tests spawning the output are skipped on Bun: under `bun --bun`, `node` resolves to Bun,
 // where the crossws Node.js adapter refuses to run (the `bun` preset is the native path)
@@ -82,11 +83,33 @@ describe("nitro:preset:node-server", async () => {
         { route: "/_ws", handler: resolve(presetFixturesDir, "websocket.ts") },
         { route: "/_ws-protocol", handler: resolve(presetFixturesDir, "websocket-protocol.ts") },
         { route: "/_ws-denied", handler: resolve(presetFixturesDir, "websocket-denied.ts") },
+        { route: "/_ws-peers", handler: resolve(presetFixturesDir, "websocket-peers.ts") },
         { route: "/_ws-flag/**", ws: true, handler: resolve(presetFixturesDir, "websocket.ts") },
         { route: "/_ws-flag/http", handler: resolve(presetFixturesDir, "http.ts") },
       ],
+      plugins: [resolve(presetFixturesDir, "websocket-peers-plugin.ts")],
     },
   });
+
+  it.skipIf(isBun || typeof WebSocket !== "function")(
+    "exposes peers and broadcasts through the application facade",
+    async () => {
+      const port = await getRandomPort();
+      const child = execa(process.execPath, [resolve(ctx.outDir, "server/index.mjs")], {
+        env: { NITRO_PORT: String(port), NITRO_HOST: "127.0.0.1" },
+        stdio: process.env.TEST_DEBUG ? "inherit" : "ignore",
+        reject: false,
+      });
+      try {
+        const url = `http://127.0.0.1:${port}/_ws-peers`;
+        await waitForServer(url, child.nodeChildProcess);
+        await testWebsocketPeers(url);
+      } finally {
+        child.kill("SIGKILL");
+      }
+    },
+    40_000
+  );
 
   it("passes server entry options to srvx", async ({ skip }) => {
     skip(isBun);

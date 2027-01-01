@@ -25,3 +25,4 @@ export * from "./preset.ts";
 export * from "./build.ts";
 export * from "./route-rules.ts";
 export * from "./srvx.ts";
+export type { NitroWebsocket } from "./runtime/websocket.ts";

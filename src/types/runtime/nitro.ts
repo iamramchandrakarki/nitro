@@ -1,6 +1,7 @@
 import type { H3Core, HTTPEvent } from "h3";
 import type { HookableCore } from "../_hookable.ts";
 import type { ServerRequest } from "srvx";
+import type { NitroWebsocket } from "./websocket.ts";
 
 /**
  * The runtime Nitro application instance accessible via `useNitroApp()`.
@@ -19,6 +20,8 @@ export interface NitroApp {
    * Requests to `fetch` are held until then automatically.
    */
   ready?: Promise<void>;
+  /** @experimental Available when the WebSocket feature is enabled. */
+  websocket?: Readonly<NitroWebsocket>;
 }
 
 /**

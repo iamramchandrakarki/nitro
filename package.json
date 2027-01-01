@@ -51,6 +51,11 @@
     "./task": "./dist/runtime/task.mjs",
     "./tsconfig": "./lib/tsconfig.json",
     "./types": "./dist/types/index.mjs",
+    "./websocket": "./dist/runtime/websocket.mjs",
+    "./websocket/node": "./dist/runtime/websocket/node.mjs",
+    "./websocket/bun": "./dist/runtime/websocket/bun.mjs",
+    "./websocket/deno": "./dist/runtime/websocket/deno.mjs",
+    "./websocket/cloudflare": "./dist/runtime/websocket/cloudflare.mjs",
     "./vite": "./dist/vite.mjs",
     "./vite/runtime": "./dist/runtime/vite.mjs",
     "./vite/types": "./lib/vite.types.mjs"

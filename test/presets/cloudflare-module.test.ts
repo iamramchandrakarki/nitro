@@ -8,6 +8,7 @@ import type { NitroConfig } from "nitro/types";
 
 import { setupTest, testNitro } from "../tests.ts";
 import { testBuiltinImports } from "./_builtin-imports.ts";
+import { testWebsocketPeers } from "./_websocket-peers.ts";
 
 const presetFixturesDir = resolve(import.meta.dirname, "fixtures");
 
@@ -20,11 +21,13 @@ describe.skipIf(skip)("nitro:preset:cloudflare-module", async () => {
       features: { websocket: true },
       handlers: [
         { route: "/_ws", handler: resolve(presetFixturesDir, "websocket-pubsub.ts") },
+        { route: "/_ws-peers", handler: resolve(presetFixturesDir, "websocket-peers.ts") },
         {
           route: "/_import-meta-url",
           handler: resolve(presetFixturesDir, "import-meta-url.ts"),
         },
       ],
+      plugins: [resolve(presetFixturesDir, "websocket-peers-plugin.ts")],
     },
   });
 
@@ -183,6 +186,23 @@ describe.skipIf(skip)("nitro:preset:cloudflare-module", async () => {
       }
     }
   );
+
+  it("exposes Durable Object peers through the application facade", async () => {
+    const mf = new Miniflare({
+      modules: true,
+      compatibilityDate: "2025-04-01",
+      scriptPath: resolve(ctx.outDir, "server/index.mjs"),
+      modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm"] }],
+      compatibilityFlags: ["nodejs_compat", "no_nodejs_compat_v2"],
+      durableObjects: { $DurableObject: "$DurableObject" },
+      bindings: { ...ctx.env },
+    });
+    try {
+      await testWebsocketPeers(new URL("/_ws-peers", await mf.ready).href);
+    } finally {
+      await mf.dispose();
+    }
+  }, 40_000);
 
   it("should auto-generate cron triggers in wrangler.json", async () => {
     const wranglerConfig = await fsp

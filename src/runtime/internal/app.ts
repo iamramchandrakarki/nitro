@@ -7,6 +7,7 @@ import { HookableCore } from "hookable";
 import type { MatchedRouteRules } from "h3/rules";
 import { createMatcherFromFind, memoizeRouteRulesMatcher } from "h3/rules";
 import { createSubRequest, type FetchContext } from "./sub-request.ts";
+import { initWebsocket } from "./websocket.ts";
 
 // IMPORTANT: virtual imports and user code should be imported last to avoid initialization order issues
 import { findRouteRules } from "#nitro/virtual/routing";
@@ -26,6 +27,9 @@ export function useNitroApp(): NitroApp {
     return instance;
   }
   instance = (useNitroApp as any)._instance = createNitroApp();
+  if (import.meta._websocket) {
+    initWebsocket(instance);
+  }
   globalThis.__nitro__ = globalThis.__nitro__ || {};
   globalThis.__nitro__[APP_ID] = instance;
   initNitroPlugins(instance);
