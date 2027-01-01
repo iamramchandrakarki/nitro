@@ -37,16 +37,16 @@ function forwardHeaders(
   targetHeaders: HeadersInit | undefined,
   internal: boolean
 ): Headers {
-  const headers = internal
-    ? new Headers(req.headers)
-    : new Headers(
-        getProxyRequestHeaders(new H3Event(req), {
-          forwardHeaders: options.forwardHeaders,
-          filterHeaders: options.filterHeaders,
-        })
-      );
+  const headers = new Headers(
+    getProxyRequestHeaders(new H3Event(req), {
+      host: internal,
+      forwardHeaders: options.forwardHeaders,
+      filterHeaders: options.filterHeaders,
+    })
+  );
   if (internal) {
-    for (const name of options.filterHeaders || []) headers.delete(name);
+    headers.set("connection", "upgrade");
+    headers.set("upgrade", "websocket");
   } else {
     for (const name of [...headers.keys()]) {
       if (name.startsWith("sec-websocket-")) headers.delete(name);
@@ -76,6 +76,7 @@ function forwardPeerRequest(
   };
   return {
     ...hooks,
+    upgrade: hooks.upgrade && (() => hooks.upgrade!(request)),
     open: hooks.open && ((peer) => hooks.open!(proxyPeer(peer))),
     close: hooks.close && ((peer, details) => hooks.close!(proxyPeer(peer), details)),
     error: hooks.error && ((peer, error) => hooks.error!(proxyPeer(peer), error)),

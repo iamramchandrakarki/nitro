@@ -16,6 +16,7 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
   let baseURL: string;
   let logs = "";
   const errors: unknown[] = [];
+  let upstreamRequests = 0;
   const onUnhandled = (error: unknown) => errors.push(error);
   const onException = (error: unknown) => errors.push(error);
 
@@ -24,6 +25,7 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     process.on("uncaughtExceptionMonitor", onException);
     upstream = serve({
       fetch() {
+        upstreamRequests++;
         return new Response("Not Found", { status: 404 });
       },
       websocket: {
@@ -54,6 +56,7 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     });
     await upstream.ready();
     const upstreamURL = new URL(upstream.url!);
+    process.env.TEST_WS_HTTP_PROXY_TARGET = `${upstreamURL.href}echo/**`;
     upstreamURL.protocol = "ws:";
     const target = `${upstreamURL.href}echo/**`;
     process.env.TEST_WS_PROXY_TARGET = target;
@@ -77,8 +80,19 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
             "/internal/**": {
               proxy: { to: "/_direct/**", headers: { "x-proxy-extra": "forwarded" } },
             },
+            "/internal-filtered/**": {
+              proxy: {
+                to: "/_direct/**",
+                forwardHeaders: ["x-proxy-test", "x-client-secret"],
+                filterHeaders: ["cookie", "authorization", "x-client-secret"],
+                headers: { "x-proxy-extra": "forwarded" },
+              },
+            },
             "/external/**": {
               proxy: { to: "{{TEST_WS_PROXY_TARGET}}", headers: { "x-proxy-extra": "forwarded" } },
+            },
+            "/external-http/**": {
+              proxy: { to: "{{TEST_WS_HTTP_PROXY_TARGET}}" },
             },
             "/filtered/**": {
               proxy: { to: "{{TEST_WS_PROXY_TARGET}}", filterHeaders: ["cookie", "authorization"] },
@@ -134,6 +148,7 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     process.off("unhandledRejection", onUnhandled);
     process.off("uncaughtExceptionMonitor", onException);
     delete process.env.TEST_WS_PROXY_TARGET;
+    delete process.env.TEST_WS_HTTP_PROXY_TARGET;
     if (errors.length) {
       console.error(logs, errors);
     }
@@ -162,6 +177,20 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     }
   });
 
+  it("does not send an ordinary upstream request while resolving an HTTP proxy target", async () => {
+    const requestsBefore = upstreamRequests;
+    const socket = await connect("/external-http/hello?hello=world");
+    expect(JSON.parse(await nextMessage(socket))).toMatchObject({
+      authorization: "Bearer test",
+      url: expect.stringMatching(/\/hello\?hello=world$/),
+    });
+    socket.send("http target");
+    expect(await nextMessage(socket)).toBe("upstream:http target");
+    expect(upstreamRequests).toBe(requestsBefore);
+    socket.close(1000);
+    await onceClosed(socket);
+  });
+
   it("supports relative targets through the existing WebSocket route", async () => {
     const socket = await connect("/internal/chat?hello=world");
     expect(JSON.parse(await nextMessage(socket))).toMatchObject({
@@ -171,6 +200,30 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
     });
     socket.send("hello");
     expect(await nextMessage(socket)).toBe("direct:hello");
+    socket.close(1000);
+    await onceClosed(socket);
+  });
+
+  it("applies forwarding and filtering to relative targets", async () => {
+    const socket = await connect("/internal-filtered/chat");
+    const welcome = JSON.parse(await nextMessage(socket));
+    expect(welcome).toMatchObject({
+      acceptEncoding: null,
+      clientSecret: null,
+      authorization: null,
+      cookie: null,
+      extra: "value",
+      forwarded: "forwarded",
+      upgradeRequest: {
+        url: expect.stringMatching(/^http:\/\/[^/]+\/internal-filtered\/chat$/),
+        headers: { "x-proxy-extra": "forwarded", "x-proxy-test": "value" },
+      },
+    });
+    for (const name of ["authorization", "cookie", "accept-encoding", "x-client-secret"]) {
+      expect(welcome.upgradeRequest.headers[name]).toBeUndefined();
+    }
+    expect(welcome.upgradeRequest.headers.cookie).toBeUndefined();
+    expect(welcome.upgradeRequest.headers["accept-encoding"]).toBeUndefined();
     socket.close(1000);
     await onceClosed(socket);
   });
@@ -200,6 +253,8 @@ describe.skipIf(process.env.NITRO_BUILDER === "vite")("node WebSocket proxy rout
       headers: {
         authorization: "Bearer test",
         cookie: "session=test",
+        "accept-encoding": "gzip",
+        "x-client-secret": "do-not-forward",
         "x-proxy-test": "value",
       },
     } as any);
