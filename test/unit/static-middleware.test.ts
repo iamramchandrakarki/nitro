@@ -701,7 +701,7 @@ describe("runtime static middleware", () => {
 // The file read: its entry id and encoding
 function expectRead(file: string, range?: { start: number; end: number }) {
   const [id, encoding] = readArgs(file);
-  expect(readAsset).toHaveBeenCalledWith(id, { encoding, range });
+  expect(readAsset).toHaveBeenCalledWith(id, { encoding, range, method: "GET" });
 }
 
 function catchError(fn: () => unknown): unknown {

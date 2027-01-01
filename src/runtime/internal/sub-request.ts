@@ -24,7 +24,7 @@ export function createSubRequest(
     ...req.context,
     ...((context as { context?: ServerRequestContext }).context ?? parent.context),
   };
-  // A `Request` dispatched as-is keeps its own metadata
+  // An already-created Request retains its caller-controlled provenance.
   if (req === resource) {
     return req;
   }
@@ -39,6 +39,7 @@ export function createSubRequest(
   if (parent.ip !== undefined) {
     req.ip = parent.ip;
   }
+  req.context.isSubrequest = true;
   return req;
 }
 

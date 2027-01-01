@@ -1,13 +1,17 @@
 import { existsSync, promises as fsp } from "node:fs";
+import { glob } from "tinyglobby";
 import type { Nitro, PublicAssetDir } from "nitro/types";
 import { dirname, join } from "pathe";
 import { joinURL, withoutTrailingSlash } from "ufo";
 import { escapeRegExp } from "../../utils/regex.ts";
 import { isPrefixedPublicAssetDir } from "../../config/resolvers/assets.ts";
+import { hasStaticAssetAccess, usesStaticAssetAccess } from "./_access.ts";
+import { publicAssetId } from "../../utils/_public-asset-file.ts";
 import { getPublicAssetCorsHeaders } from "../_utils/cors.ts";
 import {
   findSelfRedirectTarget,
   findShadowedRoute,
+  hasAccessOverlap,
   hasHeaders,
   isWritableRedirect,
   routeToSplat,
@@ -55,6 +59,10 @@ export async function writeRedirects(nitro: Nitro) {
     }
     if (
       !redirect ||
+      hasAccessOverlap(
+        key,
+        routes.map((route) => [route, nitro.options.routeRules[route]])
+      ) ||
       skipUnsupportedRoute(nitro, { route: key, file: "_redirects", routes: redirects })
     ) {
       continue;
@@ -91,7 +99,13 @@ export async function writeHeaders(nitro: Nitro) {
 
   for (const path of sortRoutes(Object.keys(nitro.options.routeRules))) {
     const routeRules = nitro.options.routeRules[path];
-    if (!hasHeaders(routeRules) || skipUnsupportedRoute(nitro, { route: path, file: "_headers" })) {
+    if (
+      !hasHeaders(routeRules) ||
+      hasAccessOverlap(path, Object.entries(nitro.options.routeRules), {
+        excludeSupersets: true,
+      }) ||
+      skipUnsupportedRoute(nitro, { route: path, file: "_headers" })
+    ) {
       continue;
     }
     const headers = [
@@ -133,11 +147,28 @@ export async function writeConfig(nitro: Nitro, configPath: string) {
 // TODO: should this be also be prefixed with baseURL?
 const netlifyPaths = ["/.netlify/*"];
 
-export function getStaticPaths(publicAssets: PublicAssetDir[], baseURL: string): string[] {
-  return [
+export function getStaticPaths(
+  publicAssets: PublicAssetDir[],
+  baseURL: string,
+  routeRules?: Nitro["options"]["routeRules"]
+): string[] {
+  const paths = [
     ...netlifyPaths,
     ...publicAssets.filter(isPrefixedPublicAssetDir).map((a) => joinURL(baseURL, a.baseURL, "*")),
   ];
+  if (
+    routeRules &&
+    Object.entries(routeRules).some(([route, rules]) =>
+      hasAccessOverlap(route, Object.entries(routeRules))
+    )
+  ) {
+    return paths.filter(
+      (path) =>
+        netlifyPaths.includes(path) ||
+        !hasAccessOverlap(path, Object.entries(routeRules), { baseURL })
+    );
+  }
+  return paths;
 }
 
 // This is written to the (edge) functions directory. It just re-exports the compiled handler,
@@ -150,7 +181,7 @@ export function getStaticPaths(publicAssets: PublicAssetDir[], baseURL: string):
 // reach the function, which answers them with a `no-store` 404. Excluding them would
 // make Netlify answer with its own 404 page, served with the `_headers` rules of the
 // asset dir (https://github.com/nitrojs/nitro/issues/5035).
-export function generateNetlifyFunction(nitro: Nitro) {
+export async function generateNetlifyFunction(nitro: Nitro) {
   return /* js */ `
 export { default } from "./main.mjs";
 export const config = {
@@ -159,8 +190,8 @@ export const config = {
   path: "/*",
   nodeBundler: "none",
   includedFiles: ["**"],
-  excludedPath: ${JSON.stringify(netlifyPaths)},
-  preferStatic: true,
+  excludedPath: ${JSON.stringify(await getNetlifyFunctionStaticPaths(nitro))},
+  preferStatic: ${JSON.stringify(!hasStaticAssetAccess(nitro))},
 };
     `.trim();
 }
@@ -172,7 +203,8 @@ export const config = {
   name: "edge server handler",
   generator: "${getGeneratorString(nitro)}",
   path: "/*",
-  excludedPath: ${JSON.stringify(getStaticPaths(nitro.options.publicAssets, nitro.options.baseURL))},
+  excludedPath: ${JSON.stringify(getStaticPaths(nitro.options.publicAssets, nitro.options.baseURL, nitro.options.routeRules))},
+  preferStatic: ${JSON.stringify(!usesStaticAssetAccess(nitro))},
 };
     `.trim();
 }
@@ -253,6 +285,31 @@ function shouldForceRedirect(
     return false;
   }
   return true;
+}
+
+async function getNetlifyFunctionStaticPaths(nitro: Nitro): Promise<string[]> {
+  if (!hasStaticAssetAccess(nitro)) {
+    return netlifyPaths;
+  }
+  const accessRules = Object.entries(nitro.options.routeRules).filter(
+    ([, rules]) => rules.access !== undefined
+  );
+  const files = await glob("**", {
+    cwd: nitro.options.output.publicDir,
+    absolute: false,
+    dot: true,
+  });
+  return [
+    ...netlifyPaths,
+    ...files
+      .filter(
+        (file) =>
+          !hasAccessOverlap(publicAssetId(nitro.options.baseURL, file), accessRules, {
+            baseURL: nitro.options.baseURL,
+          })
+      )
+      .map((file) => joinURL(nitro.options.baseURL, file)),
+  ];
 }
 
 // Public assets are output to `dist/{{ baseURL }}`, unless `publicDir` is customized

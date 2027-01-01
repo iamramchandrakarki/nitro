@@ -56,6 +56,7 @@ const cloudflarePages = defineNitroPreset(
       "build:before": async (nitro) => {
         extendEnv(nitro, unenvCfExternals);
         await enableNodeCompat(nitro);
+        setupCloudflareAccess(nitro);
         setupEntryExports(nitro);
       },
       "prerender:init": (prerenderer) => {
@@ -149,6 +150,7 @@ const cloudflareModule = defineNitroPreset(
         extendEnv(nitro, unenvCfExternals);
         await enableNodeCompat(nitro);
         await setupWranglerCommands(nitro);
+        setupCloudflareAccess(nitro);
         setupEntryExports(nitro);
         setupTracingBridge(nitro);
       },
@@ -176,6 +178,18 @@ const cloudflareModule = defineNitroPreset(
     stdName: "cloudflare_workers",
   }
 );
+
+// Internal subrequests do not pass through the platform entry and its asset binding fallback.
+function setupCloudflareAccess(nitro: Nitro) {
+  if (!Object.values(nitro.options.routeRules || {}).some((rule) => rule.access)) {
+    return;
+  }
+  nitro.options.handlers.push({
+    route: "/**",
+    middleware: true,
+    handler: join(presetsDir, "cloudflare/runtime/_access"),
+  });
+}
 
 /** @deprecated `cloudflare-module` exports the `$DurableObject` class. */
 const cloudflareDurable = defineNitroPreset(

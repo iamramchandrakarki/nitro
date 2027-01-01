@@ -1,5 +1,5 @@
 import { existsSync, promises as fsp } from "node:fs";
-import { glob } from "tinyglobby";
+import { glob, globSync } from "tinyglobby";
 import { isDirectory, prettyPath } from "../utils/fs.ts";
 import type { Nitro, NitroOptions } from "nitro/types";
 import { join, relative, resolve } from "pathe";
@@ -78,6 +78,20 @@ export async function globPublicAssets(
     return [];
   }
   return glob(getIncludePatterns(nitro, asset.dir, asset.ignore), {
+    cwd: asset.dir,
+    absolute: false,
+    dot: true,
+  });
+}
+
+export function globPublicAssetsSync(
+  nitro: Nitro,
+  asset: NitroOptions["publicAssets"][number]
+): string[] {
+  if (!existsSync(asset.dir)) {
+    return [];
+  }
+  return globSync(getIncludePatterns(nitro, asset.dir, asset.ignore), {
     cwd: asset.dir,
     absolute: false,
     dot: true,

@@ -1,6 +1,6 @@
 import type { Nitro, NormalizedRouteRules } from "nitro/types";
 import { addRoute, compareRoutes, createRouter, findOverlappingRoutes } from "rou3";
-import { parseURL } from "ufo";
+import { joinURL, parseURL } from "ufo";
 
 const CATCH_ALL_RE = /\*\*(?::\w+)?/g;
 const METHOD_KEY_RE = /^([A-Za-z]+)\s+(\/.*)$/;
@@ -77,6 +77,68 @@ export function skipUnsupportedRoute(
     `Skipping route rule \`${route}\` in \`${file}\`, as it would take precedence over the skipped route rule \`${shadowed}\`. The Nitro runtime still applies both.`
   );
   return true;
+}
+
+/** Access-influenced routes must reach the runtime for caller checks. */
+export function hasAccessOverlap(
+  route: string,
+  rules: readonly (readonly [string, Pick<NormalizedRouteRules, "access">])[],
+  opts: { excludeSupersets?: boolean; baseURL?: string } = {}
+): boolean {
+  const path = parseRouteKey(route).path;
+  const rulePath = (key: string) => {
+    const path = parseRouteKey(key).path;
+    return opts.baseURL ? joinURL(opts.baseURL, path) : path;
+  };
+  const relevant = new Map(
+    rules.filter(([key, routeRules]) => {
+      const comparison = compareRoutes(path, rulePath(key));
+      return (
+        routeRules.access !== undefined &&
+        comparison !== "disjoint" &&
+        !(opts.excludeSupersets && comparison === "superset")
+      );
+    })
+  );
+  const keys = sortRoutes([...relevant.keys()]);
+  return keys.some((key, index) => {
+    if (!relevant.get(key)!.access) {
+      return false;
+    }
+    const restriction = { ...parseRouteKey(key), path: rulePath(key) };
+    const comparison = compareRoutes(path, restriction.path);
+    if (comparison === "partial") {
+      return true;
+    }
+    const narrowedPath = comparison === "superset" ? restriction.path : path;
+    return !keys
+      .slice(0, index)
+      .some(
+        (candidate) =>
+          relevant.get(candidate)!.access === false &&
+          accessResetCovers(
+            { ...parseRouteKey(candidate), path: rulePath(candidate) },
+            restriction,
+            narrowedPath
+          )
+      );
+  });
+}
+
+function accessResetCovers(
+  reset: ReturnType<typeof parseRouteKey>,
+  restriction: ReturnType<typeof parseRouteKey>,
+  narrowedPath: string
+): boolean {
+  const resetRelation = compareRoutes(reset.path, restriction.path);
+  const coveredRelation = compareRoutes(reset.path, narrowedPath);
+  return (
+    (resetRelation === "equal" || resetRelation === "subset") &&
+    (coveredRelation === "equal" || coveredRelation === "superset") &&
+    (!reset.methods ||
+      (restriction.methods !== undefined &&
+        restriction.methods.every((method) => reset.methods!.includes(method))))
+  );
 }
 
 /**

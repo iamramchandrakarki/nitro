@@ -21,11 +21,15 @@ export type OptOut = ReturnType<typeof parseRouteKey> & {
  */
 export function getOptOuts(
   rules: [string, NormalizedRouteRules][],
-  opts: { rule: "redirect" | "proxy"; baseURL: string; routeSrc: (route: string) => RegExp }
+  opts: {
+    rule: "access" | "redirect" | "proxy";
+    baseURL: string;
+    routeSrc: (route: string) => RegExp;
+  }
 ): OptOut[] {
   const { rule, baseURL, routeSrc } = opts;
 
-  // `redirect: false` (or `proxy: false`) paths opt out of broader CDN redirects (or rewrites)
+  // `access: false`, `redirect: false` (or `proxy: false`) paths opt out of broader CDN rules
   const optOuts: OptOut[] = rules
     .filter(([_, routeRules]) => routeRules[rule] === false)
     .map(([path]) => {

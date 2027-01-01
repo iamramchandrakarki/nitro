@@ -5,7 +5,7 @@ type Source = { data?: string; _data?: Uint8Array };
 /** Reads a public asset inlined (base64) into the manifest, without a promise. */
 export function readAsset(
   id: string,
-  { encoding }: { encoding?: string } = {}
+  { encoding }: { encoding?: string; range?: { start: number; end: number }; method?: string } = {}
 ): Uint8Array | undefined {
   const entry = (assets as Record<string, Source & { variants?: Record<string, Source> }>)[id];
   const source = encoding ? entry?.variants?.[encoding] : entry;

@@ -1,5 +1,5 @@
 import "#nitro/virtual/polyfills";
-import { useNitroApp } from "nitro/app";
+import { useNitroApp, getRouteRules } from "nitro/app";
 import { isPublicAssetURL } from "#nitro/virtual/public-assets";
 import type { Context } from "@netlify/edge-functions";
 import type { ServerRequest } from "srvx";
@@ -16,9 +16,10 @@ export default async function netlifyEdge(netlifyReq: Request, context: Context)
   req.waitUntil ??= context.waitUntil?.bind(context);
 
   const url = new URL(req.url);
+  const { access } = getRouteRules(req.method, url.pathname).routeRules;
 
-  if (isPublicAssetURL(url.pathname)) {
-    return;
+  if (!access && isPublicAssetURL(url.pathname)) {
+    return context.next();
   }
 
   if (!req.headers.has("x-forwarded-proto") && url.protocol === "https:") {

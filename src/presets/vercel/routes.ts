@@ -12,8 +12,15 @@ import { joinURL, withLeadingSlash } from "ufo";
 import { escapeRegExp } from "../../utils/regex.ts";
 import { isPrefixedPublicAssetDir } from "../../config/resolvers/assets.ts";
 import { getPublicAssetCorsHeaders } from "../_utils/cors.ts";
-import { type OptOut, excludePaths, getOptOutPaths, getOptOuts } from "../_utils/redirects.ts";
-import { hasHeaders, parseRouteKey, resolveCatchAllTarget, sortRoutes } from "../_utils/routes.ts";
+import { getOptOutPaths, getOptOuts } from "../_utils/redirects.ts";
+import { type OptOut, excludePaths } from "../_utils/redirects.ts";
+import {
+  hasAccessOverlap,
+  hasHeaders,
+  parseRouteKey,
+  resolveCatchAllTarget,
+  sortRoutes,
+} from "../_utils/routes.ts";
 import {
   FALLBACK_ROUTE,
   ISR_SUFFIX,
@@ -332,6 +339,34 @@ export function getISRRoutes(nitro: Nitro, ctx: RouteContext) {
         ),
       };
     });
+}
+
+export function getAccessRoutes(nitro: Nitro, ctx: RouteContext) {
+  if (nitro.options.static) {
+    return [];
+  }
+  const optOuts = getOptOuts(ctx.rules, {
+    rule: "access",
+    baseURL: nitro.options.baseURL,
+    routeSrc: ctx.routeSrc,
+  });
+  return ctx.rules.flatMap(([key, rules]) => {
+    if (rules.access !== "internal" && rules.access !== "external") {
+      return [];
+    }
+    if (!hasAccessOverlap(key, ctx.rules)) {
+      return [];
+    }
+    const { path, methods } = parseRouteKey(key);
+    const excluded = getOptOutPaths(key, optOuts);
+    return [
+      {
+        src: excludePaths(ctx.routeSrc(path), excluded?.map((optOut) => optOut.src) || []),
+        ...(methods && { methods }),
+        dest: FALLBACK_ROUTE,
+      },
+    ];
+  });
 }
 
 export function getFunctionRuleRoutes(nitro: Nitro, ctx: RouteContext) {

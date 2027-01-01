@@ -14,7 +14,14 @@ type Source = { path: string; size?: number; variants?: Record<string, { size: n
 /** Reads a public asset from the public dir (Node.js compatible runtimes only). */
 export function readAsset(
   id: string,
-  { encoding, range }: { encoding?: string; range?: { start: number; end: number } } = {}
+  {
+    encoding,
+    range,
+  }: {
+    encoding?: string;
+    range?: { start: number; end: number };
+    method?: string;
+  } = {}
 ): Promise<Uint8Array | ReadableStream<Uint8Array> | undefined> {
   const entry = (assets as Record<string, Source>)[id];
   const assetPath = entry.path + (encoding ? ENCODING_EXTS[encoding] : "");

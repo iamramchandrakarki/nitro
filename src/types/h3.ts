@@ -10,6 +10,7 @@ declare module "srvx" {
      * pattern (`route`) that contributed to it.
      */
     matchedRules?: DeepReadonly<MatchedRouteRules>;
+    isSubrequest?: boolean;
     nitro?: {
       errors?: { error?: Error; context: CapturedErrorContext }[];
     };

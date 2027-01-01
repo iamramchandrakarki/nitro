@@ -124,7 +124,11 @@ export default defineHandler((event) => {
       ? data.subarray(range.start, range.end + 1)
       : data;
   };
-  const data = readAsset(served.id, { encoding: asset.encoding, range });
+  const data = readAsset(served.id, {
+    encoding: asset.encoding,
+    range,
+    method: event.req.method,
+  });
   return typeof (data as { then?: unknown })?.then === "function"
     ? (data as Promise<unknown>).then(toBody)
     : toBody(data);

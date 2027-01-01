@@ -6,7 +6,7 @@ export const isPublicAssetBaseURL: (id: string) => boolean = () => false;
 
 export const readAsset: (
   id: string,
-  opts?: { encoding?: string; range?: { start: number; end: number } }
+  opts?: { encoding?: string; range?: { start: number; end: number }; method?: string }
 ) => Promise<Buffer | ReadableStream<Uint8Array>> = async () => {
   throw new Error("Asset not found");
 };

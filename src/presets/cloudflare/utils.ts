@@ -21,6 +21,7 @@ import { getFileHeaders, getPublicAssetCorsHeaders } from "../_utils/cors.ts";
 import {
   findSelfRedirectTarget,
   findShadowedRoute,
+  hasAccessOverlap,
   hasHeaders,
   isWritableRedirect,
   parseRouteKey,
@@ -30,6 +31,8 @@ import {
 } from "../_utils/routes.ts";
 import { extendEnv } from "../../build/env.ts";
 import { findWranglerConfig, hasParentWranglerConfig } from "../../utils/wrangler.ts";
+import { globPublicAssetsSync } from "../../build/assets.ts";
+import { publicAssetId } from "../../utils/_public-asset-file.ts";
 
 // https://github.com/nitrojs/nitro/issues/4527
 const NODEJS_COMPAT_SUPPORTED_FROM_DATE = "2024-09-23";
@@ -81,11 +84,13 @@ export async function writeCFRoutes(nitro: Nitro) {
   });
 
   // Explicit prefixes
-  routes.exclude!.push(
-    ...explicitPublicAssets
-      .map((asset) => joinURL(nitro.options.baseURL, asset.baseURL || "/", "*"))
-      .sort(comparePaths)
+  const accessRules = Object.entries(nitro.options.routeRules).filter(
+    ([, rule]) => rule.access !== undefined
   );
+  const publicAssetPrefixes = explicitPublicAssets
+    .map((asset) => joinURL(nitro.options.baseURL, asset.baseURL || "/", "*"))
+    .filter((path) => !hasAccessOverlap(path, accessRules, { baseURL: nitro.options.baseURL }));
+  routes.exclude!.push(...publicAssetPrefixes.sort(comparePaths));
 
   // Unprefixed assets
   const publicAssetFiles = await glob("**", {
@@ -99,7 +104,8 @@ export async function writeCFRoutes(nitro: Nitro) {
       ...routes.exclude!.map((path) => withoutLeadingSlash(path.replace(/\/\*$/, "/**"))),
     ],
   });
-  // Remove index.html or the .html extension to support pages pre-rendering
+  // Remove index.html or the .html extension to support pages pre-rendering.
+  // Keep access-controlled assets in the function's request chain.
   routes.exclude!.push(
     ...publicAssetFiles
       .map(
@@ -107,6 +113,12 @@ export async function writeCFRoutes(nitro: Nitro) {
           withLeadingSlash(i)
             .replace(/\/index\.html$/, "")
             .replace(/\.html$/, "") || "/"
+      )
+      .filter(
+        (path) =>
+          !hasAccessOverlap(publicAssetId("/", path), accessRules, {
+            baseURL: nitro.options.baseURL,
+          })
       )
       .sort(comparePaths)
   );
@@ -434,6 +446,36 @@ export async function readWranglerConfig(
   return { configPath, config };
 }
 
+/** Existing assets evaluated by the runtime rather than returned directly by the CDN. */
+function getAccessWorkerFirstPaths(nitro: Nitro): string[] {
+  const accessRules = Object.entries(nitro.options.routeRules || {}).filter(
+    ([, rule]) => rule.access !== undefined
+  );
+  if (accessRules.length === 0) {
+    return [];
+  }
+  const protectedPaths = new Set<string>();
+  for (const asset of nitro.options.publicAssets) {
+    for (const file of globPublicAssetsSync(nitro, asset)) {
+      const id = publicAssetId(nitro.options.baseURL, joinURL(asset.baseURL || "/", file));
+      if (hasAccessOverlap(id, accessRules, { baseURL: nitro.options.baseURL })) {
+        protectedPaths.add(id);
+      }
+    }
+  }
+  let paths = [...protectedPaths].sort();
+  while (paths.length > 100) {
+    const grouped = [...new Set(paths.map((path) => joinURL(dirname(path), "*")))]
+      .filter((path) => hasAccessOverlap(path, accessRules, { baseURL: nitro.options.baseURL }))
+      .sort();
+    if (grouped.length === paths.length) {
+      return grouped;
+    }
+    paths = grouped;
+  }
+  return paths;
+}
+
 // https://developers.cloudflare.com/workers/wrangler/configuration/#generated-wrangler-configuration
 export async function writeWranglerConfig(nitro: Nitro, cfTarget: "pages" | "module") {
   // Skip if not enabled
@@ -476,9 +518,12 @@ export async function writeWranglerConfig(nitro: Nitro, cfTarget: "pages" | "mod
         wranglerConfigDir,
         join(nitro.options.output.serverDir, "index.mjs")
       );
+      const workerFirstPaths = getAccessWorkerFirstPaths(nitro);
       overrides.assets = {
         binding: "ASSETS",
         directory: assetsDirectory,
+        ...overrides.assets,
+        ...(workerFirstPaths.length > 0 && { run_worker_first: workerFirstPaths }),
       };
     }
   }

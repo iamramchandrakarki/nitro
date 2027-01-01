@@ -40,6 +40,9 @@ export type DeepReadonly<T> = T extends (...args: any[]) => unknown
 // build time (presets, prerenderer) rather than by a runtime handler.
 declare module "h3/rules" {
   interface RouteRuleConfig {
+    /** Restrict a route to internal in-process requests or external requests. */
+    access?: false | "internal" | "external";
+
     /**
      * Add this route to the prerender queue at build time.
      *
@@ -72,6 +75,7 @@ declare module "h3/rules" {
   }
 
   interface RouteRules {
+    access?: "internal" | "external";
     prerender?: boolean;
     isr?: number | boolean | VercelISRConfig;
     static?: boolean | number;

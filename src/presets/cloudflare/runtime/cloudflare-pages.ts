@@ -12,6 +12,7 @@ import { runCronTasks } from "#nitro/runtime/task";
 import { resolveWebsocketHooks } from "#nitro/runtime/app";
 
 import { augmentReq, fetchPublicAsset } from "./_module-handler.ts";
+import { fetchProtectedAsset } from "./_access.ts";
 
 /**
  * Reference: https://developers.cloudflare.com/workers/runtime-apis/fetch-event/#parameters
@@ -44,6 +45,12 @@ export default {
     }
 
     const url = new URL(cfReq.url);
+    if (env.ASSETS) {
+      const protectedAsset = await fetchProtectedAsset(cfReq as any, env.ASSETS);
+      if (protectedAsset) {
+        return protectedAsset;
+      }
+    }
     if (env.ASSETS /* !miniflare */ && isPublicAssetURL(url.pathname)) {
       return fetchPublicAsset(env.ASSETS, cfReq);
     }

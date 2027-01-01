@@ -11,6 +11,7 @@ import { getFileEtag } from "../../utils/etag.ts";
 import { runParallel } from "../../utils/parallel.ts";
 import { isPrefixedPublicAssetDir } from "../../config/resolvers/assets.ts";
 import { getPrerenderMeta } from "../../prerender/_meta.ts";
+import { usesStaticAssetAccess, renderNetlifyAssets } from "../../presets/netlify/_access.ts";
 import { globPublicAssets } from "../assets.ts";
 
 export default function publicAssets(nitro: Nitro) {
@@ -21,11 +22,14 @@ export default function publicAssets(nitro: Nitro) {
       template: async () => {
         const manifest = nitro.options.dev ? await getDevManifest(nitro) : await getManifest(nitro);
         // Without `serveStatic`, only `isPublicAssetURL` reads the manifest: it needs the ids alone
-        return `export default ${
+        const data = `export default ${
           Array.isArray(manifest)
             ? `new Set(${JSON.stringify(manifest, null, 2)})`
             : JSON.stringify(manifest, null, 2)
         };`;
+        return !Array.isArray(manifest) && usesStaticAssetAccess(nitro)
+          ? data + (await renderNetlifyAssets(nitro, manifest))
+          : data;
       },
     },
 
@@ -50,6 +54,22 @@ export function isPublicAssetURL(id = '') {
 }`;
         }
         const reader = nitro.options.serveStatic === "inline" ? "inline" : "node";
+        if (usesStaticAssetAccess(nitro)) {
+          return /* js */ `
+import { getRouteRules } from 'nitro/app'
+import { isAssetFile } from '#nitro/runtime/public-assets'
+import { readAsset as readPublicAsset } from '#nitro/runtime/public-assets-${reader}'
+import { readProtectedAsset } from '#nitro/virtual/public-assets-data'
+${isPublicAssetBaseURL}
+export function isPublicAssetURL(id = '') {
+  return isAssetFile(id) || isPublicAssetBaseURL(id)
+}
+export function readAsset(id, opts = {}) {
+  return getRouteRules(opts.method || 'GET', id).routeRules.access
+    ? readProtectedAsset(id, opts)
+    : readPublicAsset(id, opts)
+}`;
+        }
         return /* js */ `
 import { isAssetFile } from '#nitro/runtime/public-assets'
 export { readAsset } from '#nitro/runtime/public-assets-${reader}'

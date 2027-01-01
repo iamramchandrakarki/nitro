@@ -59,6 +59,7 @@ describe.each([
       expect(req.waitUntil).toBe(waitUntil);
       expect(req.ip).toBe("203.0.113.7");
       expect(req.context?.foo).toBe("bar");
+      expect(req.context?.isSubrequest).toBe(true);
       expect(req.context).not.toBe(parent.context);
     });
 
@@ -116,6 +117,7 @@ describe.each([
     await serverFetch(request, undefined, parent);
     expect(received[0]).toBe(request);
     expect(request.context?.foo).toBe("bar");
+    expect(request.context?.isSubrequest).not.toBe(true);
     expect(request.runtime).toBeUndefined();
     expect(request.waitUntil).toBeUndefined();
     expect(request.ip).toBeUndefined();

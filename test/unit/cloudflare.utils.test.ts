@@ -6,6 +6,7 @@ import type { NitroConfig, NitroHooks } from "nitro/types";
 import {
   mergeWranglerConfig,
   setupWranglerCommands,
+  writeCFRoutes,
   writeWranglerConfig,
 } from "../../src/presets/cloudflare/utils.ts";
 import cloudflarePresets from "../../src/presets/cloudflare/preset.ts";
@@ -17,7 +18,12 @@ const modulePreset = cloudflarePresets.find(
 const moduleCommands = modulePreset.commands!;
 
 function createNitroStub(
-  overrides: { static?: boolean; compatibilityDate?: string; wrangler?: Record<string, any> } = {},
+  overrides: {
+    static?: boolean;
+    baseURL?: string;
+    compatibilityDate?: string;
+    wrangler?: Record<string, any>;
+  } = {},
   root = mkdtempSync(join(tmpdir(), "nitro-cf-wrangler-"))
 ) {
   mkdirSync(root, { recursive: true });
@@ -26,7 +32,7 @@ function createNitroStub(
     nitro: {
       options: {
         static: overrides.static ?? false,
-        baseURL: "/",
+        baseURL: overrides.baseURL ?? "/",
         rootDir: root,
         workspaceDir: root,
         output: {
@@ -237,6 +243,68 @@ describe("writeWranglerConfig (cloudflare-module)", () => {
       expect(config.compatibility_flags).toEqual(expected);
     }
   );
+  it("keeps protected assets deployable within Cloudflare's route limit", async () => {
+    const { root, nitro } = createNitroStub();
+    cleanup.push(root);
+    const publicDir = join(root, "public");
+    mkdirSync(publicDir);
+    mkdirSync(join(publicDir, "protected"));
+    nitro.options.routeRules = { "/protected/**": { access: "internal" } };
+    nitro.options.publicAssets = [{ dir: publicDir, baseURL: "/" }];
+    nitro.options.ignore = [];
+    for (let index = 0; index < 101; index++) {
+      writeFileSync(join(publicDir, "protected", `${index}.txt`), "secret");
+    }
+
+    await writeWranglerConfig(nitro, "module");
+    const config = JSON.parse(readFileSync(join(root, ".output/server/wrangler.json"), "utf8"));
+    expect(config.assets.run_worker_first).toEqual(["/protected/*"]);
+  });
+
+  it("routes protected assets through the worker with a baseURL", async () => {
+    const { root, nitro } = createNitroStub({ baseURL: "/base/" });
+    cleanup.push(root);
+    const publicDir = join(root, "public");
+    mkdirSync(join(publicDir, "protected"), { recursive: true });
+    writeFileSync(join(publicDir, "protected/secret.txt"), "secret");
+    writeFileSync(join(publicDir, "protected/reset.txt"), "public");
+    nitro.options.routeRules = {
+      "/protected/**": { access: "internal" },
+      "/protected/reset.txt": { access: false },
+    };
+    nitro.options.publicAssets = [{ dir: publicDir, baseURL: "/" }];
+    nitro.options.ignore = [];
+
+    await writeWranglerConfig(nitro, "module");
+    const config = JSON.parse(readFileSync(join(root, ".output/server/wrangler.json"), "utf8"));
+    expect(config.assets.run_worker_first).toEqual(["/base/protected/secret.txt"]);
+  });
+});
+
+describe("Cloudflare Pages access routing", () => {
+  it("does not expose protected files through CDN exclusions with a baseURL", async () => {
+    const { root, nitro } = createNitroStub({ baseURL: "/base/" });
+    try {
+      mkdirSync(join(root, ".output/base/private"), { recursive: true });
+      writeFileSync(join(root, ".output/base/private/secret.txt"), "secret");
+      writeFileSync(join(root, ".output/base/private/reset.txt"), "public");
+      writeFileSync(join(root, ".output/base/public.txt"), "public");
+      nitro.options.routeRules = {
+        "/private/**": { access: "internal" },
+        "/private/reset.txt": { access: false },
+      };
+      nitro.options.publicAssets = [];
+      nitro.options.cloudflare = { pages: {} };
+
+      await writeCFRoutes(nitro);
+      const routes = JSON.parse(readFileSync(join(root, ".output/_routes.json"), "utf8"));
+      expect(routes.exclude).toContain("/base/public.txt");
+      expect(routes.exclude).toContain("/base/private/reset.txt");
+      expect(routes.exclude).not.toContain("/base/private/secret.txt");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("writeWranglerConfig override warnings", () => {

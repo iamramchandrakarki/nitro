@@ -4,7 +4,8 @@ import type { ServerRequest, ServerRuntimeContext } from "srvx";
 
 import { runCronTasks } from "#nitro/runtime/task";
 import { afterNitroReady } from "#nitro/runtime/async-plugins";
-import { useNitroApp, useNitroHooks } from "nitro/app";
+import { getRouteRules, useNitroApp, useNitroHooks } from "nitro/app";
+import { hasRouteAccess } from "#nitro/runtime/route-rule-handlers";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -27,6 +28,15 @@ export function createHandler<Env>(hooks: {
 
       const ctxExt = {};
       const url = new URL(request.url);
+      const { access } = getRouteRules(request.method, url.pathname).routeRules;
+      if (
+        !hasRouteAccess(
+          access,
+          (request as unknown as ServerRequest).context?.isSubrequest === true
+        )
+      ) {
+        return new Response(null, { status: 404 });
+      }
 
       // Preset-specific logic
       if (hooks.fetch) {

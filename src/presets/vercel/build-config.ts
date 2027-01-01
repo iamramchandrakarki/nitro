@@ -7,6 +7,7 @@ import type { VercelBuildConfigV3 } from "./types.ts";
 import { type ObservabilityRoute, SURROUNDING_SLASH_RE } from "./functions.ts";
 import {
   createRouteContext,
+  getAccessRoutes,
   getFallbackRoutes,
   getFunctionRuleRoutes,
   getHeaderRoutes,
@@ -60,6 +61,8 @@ export function generateBuildConfig(nitro: Nitro, o11Routes?: ObservabilityRoute
       ...getSkewProtectionRoutes(nitro),
       // Public asset rules
       ...getPublicAssetCacheRoutes(publicAssetRoutes),
+      // Access rules must run before Vercel serves a public file directly.
+      ...getAccessRoutes(nitro, ctx),
       { handle: "filesystem" },
       // Missing public assets must not fall through to the server function,
       // which would serve dynamic content under the immutable header above.

@@ -1,6 +1,6 @@
 import { promises as fsp } from "node:fs";
-import { defineNitroPreset } from "../_utils/preset.ts";
 import type { Nitro } from "nitro/types";
+import { defineNitroPreset } from "../_utils/preset.ts";
 import { join } from "pathe";
 import { unenvDeno } from "../deno/unenv/preset.ts";
 import { extendEnv } from "../../build/env.ts";
@@ -37,14 +37,14 @@ const netlify = defineNitroPreset(
       },
     },
     hooks: {
-      async compiled(nitro: Nitro) {
+      async compiled(nitro) {
         await writeHeaders(nitro);
         await writeRedirects(nitro);
         await writeConfig(nitro, join(nitro.options.output.dir, "../config.json"));
 
         await fsp.writeFile(
           join(nitro.options.output.dir, "server", "server.mjs"),
-          generateNetlifyFunction(nitro)
+          await generateNetlifyFunction(nitro)
         );
       },
     },
@@ -82,7 +82,7 @@ const netlifyEdge = defineNitroPreset(
       },
     },
     hooks: {
-      "build:before": (nitro: Nitro) => {
+      "build:before": async (nitro) => {
         extendEnv(nitro, unenvDeno);
       },
       async compiled(nitro: Nitro) {

@@ -28,9 +28,12 @@ export default function routing(nitro: Nitro) {
       const serverEntryHasDefault = !!webServerEntry && (await hasServerEntryDefaultExport(nitro));
 
       const routeRulesModule = compileRouteRules(nitro.options.routeRules, {
-        runtimeRules: { cache: "#nitro/runtime/route-rule-handlers" },
+        runtimeRules: {
+          cache: "#nitro/runtime/route-rule-handlers",
+          access: "#nitro/runtime/route-rule-handlers",
+        },
         baseURL: nitro.options.baseURL,
-        preMerge: true,
+        preMerge: !Object.values(nitro.options.routeRules).some((rules) => rules.access === false),
       });
 
       return /* js */ `${hasNodeHandlers ? `\nimport * as srvxNode from "srvx/node"` : ""}

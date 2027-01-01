@@ -8,6 +8,7 @@ import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 import { isBun } from "std-env";
 import { setupTest, testNitro, fixtureDir } from "../tests.ts";
 import { toFetchHandler } from "srvx/node";
+import { testRouteAccess } from "./_route-access.ts";
 
 const presetFixturesDir = resolve(import.meta.dirname, "fixtures");
 
@@ -129,6 +130,24 @@ describe("nitro:preset:vercel:web", async () => {
       };
     },
     (_ctx, callHandler) => {
+      testRouteAccess({ fetch: (url, opts) => callHandler({ url, ...opts }) });
+      it("routes protected assets before the filesystem without capturing resets", async () => {
+        const config = await fsp
+          .readFile(resolve(ctx.outDir, "config.json"), "utf8")
+          .then((r) => JSON.parse(r));
+        const filesystem = config.routes.findIndex(
+          (route: { handle?: string }) => route.handle === "filesystem"
+        );
+        const accessRoutes = config.routes
+          .slice(0, filesystem)
+          .filter((route: { dest?: string }) => route.dest === "/__server");
+        const matches = (pathname: string) =>
+          accessRoutes.some((route: { src: string }) => new RegExp(route.src).test(pathname));
+        expect(matches("/access-assets/private/protected.txt")).toBe(true);
+        expect(matches("/access-internal.txt")).toBe(true);
+        expect(matches("/access-assets/public/reset.txt")).toBe(false);
+        expect(matches("/foo.css")).toBe(false);
+      });
       it("should add route rules to config", async () => {
         const config = await fsp
           .readFile(resolve(ctx.outDir, "config.json"), "utf8")
@@ -338,6 +357,38 @@ describe("nitro:preset:vercel:web", async () => {
                 "src": "^\\/api\\/proxy(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))??\\/?$",
               },
               {
+                "dest": "/__server",
+                "src": "^\\/private(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))??\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^(?!(?:\\/access-assets\\/public\\/reset\\.txt\\/?)$)\\/access-assets\\/public(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))??\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^\\/access-assets\\/private(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))??\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^\\/access-internal\\.txt\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^\\/rules\\/access-inherit\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^(?!(?:\\/rules\\/access-inherit\\/reset\\/?)$)\\/rules\\/access-inherit(?:\\/(?<_0>(?:[\\s\\S]*[^/])?\\/*?))?\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^\\/rules\\/access-external\\/?$",
+              },
+              {
+                "dest": "/__server",
+                "src": "^\\/rules\\/access\\/?$",
+              },
+              {
                 "handle": "filesystem",
               },
               {
@@ -453,6 +504,34 @@ describe("nitro:preset:vercel:web", async () => {
                 "src": "^\\/rules\\/matched\\/(?<id>[^/]+)\\/?$",
               },
               {
+                "dest": "/rules/fetch-internal",
+                "src": "^\\/rules\\/fetch-internal\\/?$",
+              },
+              {
+                "dest": "/rules/fetch-access-external",
+                "src": "^\\/rules\\/fetch-access-external\\/?$",
+              },
+              {
+                "dest": "/rules/fetch-access-asset",
+                "src": "^\\/rules\\/fetch-access-asset\\/?$",
+              },
+              {
+                "dest": "/rules/access",
+                "src": "^\\/rules\\/access\\/?$",
+              },
+              {
+                "dest": "/rules/access-inherit",
+                "src": "^\\/rules\\/access-inherit\\/?$",
+              },
+              {
+                "dest": "/rules/access-inherit/reset",
+                "src": "^\\/rules\\/access-inherit\\/reset\\/?$",
+              },
+              {
+                "dest": "/rules/access-external",
+                "src": "^\\/rules\\/access-external\\/?$",
+              },
+              {
                 "dest": "/rules/[...slug]",
                 "src": "^\\/rules(?:\\/(?<slug>(?:[\\s\\S]*[^/])?\\/*?))?\\/?$",
               },
@@ -463,6 +542,10 @@ describe("nitro:preset:vercel:web", async () => {
               {
                 "dest": "/raw",
                 "src": "^\\/raw\\/?$",
+              },
+              {
+                "dest": "/private/[...path]",
+                "src": "^\\/private(?:\\/(?<path>(?:[\\s\\S]*[^/])?\\/*?))?\\/?$",
               },
               {
                 "dest": "/node-compat",
@@ -963,6 +1046,7 @@ describe("nitro:preset:vercel:web", async () => {
             "functions/literal--v1----.func (symlink)",
             "functions/modules.func (symlink)",
             "functions/node-compat.func (symlink)",
+            "functions/private/[...path].func (symlink)",
             "functions/raw.func (symlink)",
             "functions/replace.func (symlink)",
             "functions/route-group.func (symlink)",
@@ -971,6 +1055,13 @@ describe("nitro:preset:vercel:web", async () => {
             "functions/rules/_/cached/[...]-isr.prerender-config.json",
             "functions/rules/_/noncached/cached-isr.func (symlink)",
             "functions/rules/_/noncached/cached-isr.prerender-config.json",
+            "functions/rules/access-external.func (symlink)",
+            "functions/rules/access-inherit.func (symlink)",
+            "functions/rules/access-inherit/reset.func (symlink)",
+            "functions/rules/access.func (symlink)",
+            "functions/rules/fetch-access-asset.func (symlink)",
+            "functions/rules/fetch-access-external.func (symlink)",
+            "functions/rules/fetch-internal.func (symlink)",
             "functions/rules/isr-query-empty/[...]-isr.func (symlink)",
             "functions/rules/isr-query-empty/[...]-isr.prerender-config.json",
             "functions/rules/isr-query-nopass/[...]-isr.func (symlink)",

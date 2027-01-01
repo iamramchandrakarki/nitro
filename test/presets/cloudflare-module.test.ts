@@ -8,6 +8,7 @@ import type { NitroConfig } from "nitro/types";
 
 import { setupTest, testNitro } from "../tests.ts";
 import { testBuiltinImports } from "./_builtin-imports.ts";
+import { testRouteAccess } from "./_route-access.ts";
 
 const presetFixturesDir = resolve(import.meta.dirname, "fixtures");
 
@@ -30,7 +31,17 @@ describe.skipIf(skip)("nitro:preset:cloudflare-module", async () => {
 
   testNitro(
     ctx,
-    () => {
+    async () => {
+      const wranglerConfig = await fsp
+        .readFile(resolve(ctx.outDir, "server/wrangler.json"), "utf8")
+        .then((content) => JSON.parse(content));
+      expect(wranglerConfig.assets.run_worker_first).toContain(
+        "/access-assets/private/protected.txt"
+      );
+      expect(wranglerConfig.assets.run_worker_first).not.toContain(
+        "/access-assets/public/reset.txt"
+      );
+
       const mf = new Miniflare({
         modules: true,
         compatibilityDate: "2025-04-01",
@@ -38,7 +49,18 @@ describe.skipIf(skip)("nitro:preset:cloudflare-module", async () => {
         modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm"] }],
         assets: {
           directory: resolve(ctx.outDir, "public"),
-          routerConfig: { has_user_worker: true },
+          binding: "ASSETS",
+          routerConfig: {
+            has_user_worker: true,
+            static_routing: {
+              user_worker: wranglerConfig.assets.run_worker_first.filter(
+                (path: string) => !path.startsWith("!")
+              ),
+              asset_worker: wranglerConfig.assets.run_worker_first
+                .filter((path: string) => path.startsWith("!"))
+                .map((path: string) => path.slice(1)),
+            },
+          },
           assetConfig: {
             // https://developers.cloudflare.com/workers/static-assets/routing/#routing-configuration
             html_handling: "auto-trailing-slash" /* default */,
@@ -61,6 +83,8 @@ describe.skipIf(skip)("nitro:preset:cloudflare-module", async () => {
       };
     },
     (_ctx, callHandler) => {
+      testRouteAccess({ fetch: (url, opts) => callHandler({ url, ...opts }) });
+
       it("serves embedded string/template data without rewriting it", async () => {
         const { data, status } = await callHandler({ url: "/embedded-kit" });
         expect(status).toBe(200);
