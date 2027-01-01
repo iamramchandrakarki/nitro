@@ -1,4 +1,4 @@
-import type { Nitro, NitroOptions, TaskQueueConfig } from "nitro/types";
+import type { Nitro, NitroHooks, NitroOptions, TaskQueueConfig } from "nitro/types";
 import { mergeHooks } from "hookable";
 import { join } from "pathe";
 import { ensureDep, missingDepError } from "../../utils/dep.ts";
@@ -64,7 +64,7 @@ function configureVercelTaskQueue(options: NitroOptions): void {
   if (!options.vercel.queues.triggers.some(({ topic }) => topic === VERCEL_TASK_TOPIC)) {
     options.vercel.queues.triggers.push({ topic: VERCEL_TASK_TOPIC });
   }
-  options.hooks = mergeHooks(options.hooks, {
+  options.hooks = mergeHooks<NitroHooks>(options.hooks, {
     "build:before": async (nitro: Nitro) => {
       const dep = {
         id: "@vercel/queue" as const,
