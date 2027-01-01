@@ -16,6 +16,27 @@ export async function resolveCacheOptions(options: NitroOptions) {
   // Backward compatibility: a `cache` KV mount point keeps cache entries in KV storage
   options.cache.driver ??= hasCacheKVMount(options) ? "kv" : "memory";
 
+  const invalidation = options.cache.invalidation;
+  if (
+    invalidation !== undefined &&
+    typeof invalidation !== "boolean" &&
+    (typeof invalidation !== "object" || invalidation === null || Array.isArray(invalidation))
+  ) {
+    throw new TypeError("`cache.invalidation` must be a boolean or a limits object.");
+  }
+  if (typeof invalidation === "object") {
+    if (
+      invalidation.maxEntries !== undefined &&
+      (!Number.isSafeInteger(invalidation.maxEntries) || invalidation.maxEntries < 1)
+    ) {
+      throw new TypeError("`cache.invalidation.maxEntries` must be a positive integer.");
+    }
+    options.cache.invalidation = {
+      ...invalidation,
+      maxEntries: invalidation.maxEntries ?? 1000,
+    };
+  }
+
   if (!cacheDrivers.has(options.cache.driver)) {
     throw new Error(
       `Invalid \`cache.driver\`: ${JSON.stringify(options.cache.driver)}. Expected one of: ${[...cacheDrivers].map((d) => `"${d}"`).join(", ")}.`

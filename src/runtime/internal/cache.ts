@@ -1,18 +1,16 @@
 import { defineHandler, handleCacheHeaders, toResponse, withCacheIsolation } from "h3";
+import type { EventHandler, H3Event } from "h3";
 import { FastResponse } from "srvx";
-import {
-  defineCachedFunction as _defineCachedFunction,
-  defineCachedHandler as _defineCachedHandler,
-} from "ocache";
-import type { CachedFunction, StorageInterface } from "ocache";
+import { defineCachedFunction as _defineCachedFunction } from "ocache";
+import type { CachedEventHandlerOptions, CachedFunction, StorageInterface } from "ocache";
 import {
   cacheFunctionDefaults,
   cacheHandlerDefaults,
+  cacheInvalidationOptions,
   createCacheStorage,
 } from "#nitro/virtual/cache";
 import { useNitroApp } from "./app.ts";
-
-import type { EventHandler, H3Event } from "h3";
+import { defineTrackedCachedHandler } from "./cache-paths.ts";
 import type { CachedFunctionOptions, CachedHandlerOptions } from "nitro/types";
 
 let _cacheStorage: StorageInterface | undefined;
@@ -43,17 +41,22 @@ export function defineCachedHandler(
   handler: EventHandler,
   opts: CachedHandlerOptions = {}
 ): EventHandler {
+  const resolvedOptions: CachedEventHandlerOptions<any> = {
+    storage: cacheStorage,
+    group: "nitro/handlers",
+    onError: defaultOnError,
+    toResponse: (value, event) => toResponse(value, event as H3Event),
+    createResponse: (body, init) => new FastResponse(body as BodyInit, init),
+    handleCacheHeaders: (event, conditions) => handleCacheHeaders(event as H3Event, conditions),
+    ...cacheHandlerDefaults,
+    ...definedOptions(opts),
+  };
   const ocacheHandler = withCacheIsolation(
-    _defineCachedHandler(handler as any, {
-      storage: cacheStorage,
-      group: "nitro/handlers",
-      onError: defaultOnError,
-      toResponse: (value, event) => toResponse(value, event as H3Event),
-      createResponse: (body, init) => new FastResponse(body as BodyInit, init),
-      handleCacheHeaders: (event, conditions) => handleCacheHeaders(event as H3Event, conditions),
-      ...cacheHandlerDefaults,
-      ...definedOptions(opts),
-    }) as EventHandler
+    defineTrackedCachedHandler(
+      handler as any,
+      resolvedOptions,
+      resolvedOptions.storage === cacheStorage && cacheInvalidationOptions
+    ) as EventHandler
   );
   return defineHandler((event) => ocacheHandler(event as any));
 }

@@ -1489,6 +1489,14 @@ export interface NitroCacheDefaults extends NitroCacheFunctionDefaults, NitroCac
  */
 export interface NitroCacheConfig {
   /**
+   * Enable path-specific invalidation of cached responses observed by this worker.
+   *
+   * @experimental Disabled by default. Allows bounded tracking only when explicitly enabled.
+   * Default maximum 1000 entries per worker (oldest first).
+   */
+  invalidation?: boolean | { maxEntries?: number };
+
+  /**
    * Cache storage driver.
    *
    * - `"memory"`: in-process LRU memory storage (not persisted across restarts).

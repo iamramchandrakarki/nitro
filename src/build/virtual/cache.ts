@@ -24,6 +24,8 @@ ${genStorage(config)}
 
 export const cacheFunctionDefaults = ${genValue(pickDefined(defaults, functionDefaultKeys))};
 
+export const cacheInvalidationOptions = ${genValue(config.invalidation ?? false)};
+
 export const cacheHandlerDefaults = ${genValue(pickDefined(defaults, handlerDefaultKeys))};
 `;
     },

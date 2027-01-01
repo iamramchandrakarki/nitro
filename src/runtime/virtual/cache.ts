@@ -5,6 +5,8 @@ import type { CachedFunctionOptions, CachedHandlerOptions } from "nitro/types";
 
 export const cacheFunctionDefaults: Partial<CachedFunctionOptions> = {};
 
+export const cacheInvalidationOptions: false | { maxEntries?: number } = false;
+
 export const cacheHandlerDefaults: Partial<CachedHandlerOptions> = {};
 
 export function createCacheStorage(): StorageInterface {

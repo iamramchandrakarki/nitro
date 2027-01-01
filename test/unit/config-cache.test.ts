@@ -59,6 +59,20 @@ describe("resolveCacheOptions", () => {
     expect(options.cache.driver).toBe("memory");
   });
 
+  it("validates path-invalidation limits", async () => {
+    const disabled = createOptions({ cache: {} });
+    await resolveCacheOptions(disabled);
+    expect(disabled.cache.invalidation).toBeUndefined();
+
+    const enabled = createOptions({ cache: { invalidation: {} } });
+    await resolveCacheOptions(enabled);
+    expect(enabled.cache.invalidation).toEqual({ maxEntries: 1000 });
+
+    await expect(
+      resolveCacheOptions(createOptions({ cache: { invalidation: { maxEntries: 0 } } }))
+    ).rejects.toThrow("`cache.invalidation.maxEntries` must be a positive integer");
+  });
+
   it("throws on an invalid driver", async () => {
     const options = createOptions({ cache: { driver: "redis" as any } });
     await expect(resolveCacheOptions(options)).rejects.toThrow("Invalid `cache.driver`");
@@ -107,6 +121,13 @@ describe("virtual/cache template", () => {
   it("uses fs storage", () => {
     const template = render({ driver: "fs", fs: { dir: "/app/.data/cache" } });
     expect(template).toContain(`createFSCacheStorage({"dir":"/app/.data/cache"})`);
+  });
+
+  it("serializes opt-in invalidation defaults", () => {
+    expect(render({ invalidation: true })).toContain("cacheInvalidationOptions = true");
+    expect(render({ invalidation: { maxEntries: 12 } })).toContain(
+      'cacheInvalidationOptions = {"maxEntries":12}'
+    );
   });
 
   it("splits global defaults for functions and handlers", () => {

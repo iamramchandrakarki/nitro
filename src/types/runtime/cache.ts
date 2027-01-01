@@ -33,5 +33,17 @@ export interface CachedHandlerOptions extends Omit<
   "toResponse" | "createResponse" | "handleCacheHeaders"
 > {}
 
+export interface InvalidateCacheOptions {
+  /** Invalidate only this HTTP method. Defaults to both GET and HEAD variants. */
+  method?: "GET" | "HEAD" | "get" | "head";
+}
+
+export interface InvalidateCacheResult {
+  /** Number of entries which existed and were removed. */
+  count: number;
+  /** Storage keys resolved and removed, in cache registration order. */
+  keys: string[];
+}
+
 /** @deprecated Use {@link CachedHandlerOptions}. */
 export type CachedEventHandlerOptions = CachedHandlerOptions;
