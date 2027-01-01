@@ -3,11 +3,14 @@ import { useNitroApp } from "nitro/app";
 import type { Context } from "@netlify/functions";
 import type { ServerRequest } from "srvx";
 
+import { restoreRewrittenRequest } from "./_request.ts";
+
 const nitroApp = useNitroApp();
 
 const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
 
-const handler = async (req: ServerRequest, context?: Context): Promise<Response> => {
+const handler = async (inboundRequest: ServerRequest, context?: Context): Promise<Response> => {
+  const req = restoreRewrittenRequest(inboundRequest) as ServerRequest;
   req.runtime ??= { name: "netlify" };
   req.waitUntil ??= context?.waitUntil?.bind(context);
   req.ip ??= req.headers.get("x-nf-client-connection-ip") || undefined;

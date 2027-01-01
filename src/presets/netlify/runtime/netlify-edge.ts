@@ -4,12 +4,14 @@ import { isPublicAssetURL } from "#nitro/virtual/public-assets";
 import type { Context } from "@netlify/edge-functions";
 import type { ServerRequest } from "srvx";
 
+import { restoreRewrittenRequest } from "./_request.ts";
+
 const nitroApp = useNitroApp();
 
 // https://docs.netlify.com/edge-functions/api/
-export default async function netlifyEdge(netlifyReq: Request, context: Context) {
+export default async function netlifyEdge(inboundRequest: Request, context: Context) {
   // srvx compatibility
-  const req = netlifyReq as unknown as ServerRequest;
+  const req = restoreRewrittenRequest(inboundRequest) as ServerRequest;
   req.ip = context.ip;
   req.runtime ??= { name: "netlify-edge" };
   req.runtime.netlify ??= { context } as any;

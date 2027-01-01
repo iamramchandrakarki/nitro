@@ -92,7 +92,7 @@ const netlifyEdge = defineNitroPreset(
 
         await fsp.writeFile(
           join(nitro.options.output.serverDir, "server.mjs"),
-          generateNetlifyEdgeFunction(nitro)
+          await generateNetlifyEdgeFunction(nitro)
         );
       },
     },

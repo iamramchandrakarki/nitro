@@ -1,11 +1,14 @@
 import { existsSync, promises as fsp } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import type { Context as FunctionContext } from "@netlify/functions";
 import { execa, execaSync } from "execa";
 import { destr } from "destr";
 import { join, resolve } from "pathe";
 import { describe, expect, it, vi } from "vitest";
 import type { Nitro } from "nitro/types";
+import type { ServerRequest } from "srvx";
+import { restoreRewrittenRequest } from "../../src/presets/netlify/runtime/_request.ts";
 import {
   generateNetlifyEdgeFunction,
   generateNetlifyFunction,
@@ -56,7 +59,17 @@ describe("nitro:preset:netlify", async () => {
         const redirects = await fsp.readFile(resolve(ctx.outDir, "../dist/_redirects"), "utf8");
 
         expect(redirects).toMatchInlineSnapshot(`
-          "/access-assets/* /access-assets/:splat 200
+          "/private/*\t/.netlify/functions/server\t200!
+          /access-assets/public/reset.txt\t/access-assets/public/reset.txt\t200
+          /access-assets/public/*\t/.netlify/functions/server\t200!
+          /access-assets/private/*\t/.netlify/functions/server\t200!
+          /access-internal.txt\t/.netlify/functions/server\t200!
+          /rules/access-inherit\t/.netlify/functions/server\t200!
+          /rules/access-inherit/reset\t/rules/access-inherit/reset\t200
+          /rules/access-inherit/*\t/.netlify/functions/server\t200!
+          /rules/access-external\t/.netlify/functions/server\t200!
+          /rules/access\t/.netlify/functions/server\t200!
+          /access-assets/* /access-assets/:splat 200
 
           /rules/nested/override	/other	302!
           /rules/nested/*	/base	302!
@@ -146,7 +159,127 @@ describe("nitro:preset:netlify", async () => {
         expect(excludedPath).toContain("/foo.css");
         expect(excludedPath).not.toContain("/access-assets/private/protected.txt");
         expect(excludedPath).not.toContain("/access-assets/private/protected.txt.br");
-        expect(excludedPath).not.toContain("/access-internal.txt");
+        expect(excludedPath).not.toContain("/access-internal.txt.gz");
+      });
+
+      it("serves packaged protected assets without the publish tree", async () => {
+        const isolatedDir = await fsp.mkdtemp(join(tmpdir(), "nitro-netlify-artifact-"));
+        const publicDir = ctx.nitro!.options.output.publicDir;
+        const hiddenPublicDir = resolve(publicDir, "../dist-hidden");
+        const expectedGzip = await fsp.readFile(
+          join(publicDir, "access-assets/private/large.txt.gz")
+        );
+        await fsp.cp(ctx.outDir, isolatedDir, { recursive: true });
+        await fsp.rename(publicDir, hiddenPublicDir);
+        try {
+          const script = `
+            const { default: handler } = await import(${JSON.stringify(pathToFileURL(join(isolatedDir, "server/main.mjs")).href)});
+            const requests = [
+              ["/.netlify/functions/server", { "x-netlify-original-pathname": "/access-assets/private/protected.txt" }],
+              ["/.netlify/functions/server", { "x-netlify-original-pathname": "/rules/fetch-access-asset", "x-netlify-original-search": "query=yes" }],
+              ["/access-internal.txt", { range: "bytes=0-7" }],
+              ["/.netlify/functions/server", { "x-netlify-original-pathname": "/rules/fetch-access-asset-gzip" }],
+              ["/.netlify/functions/server", { "x-netlify-original-pathname": "/access-assets/private/large.txt.gz" }],
+              ["/rules/access-external", { "x-netlify-original-pathname": "/access-assets/private/protected.txt" }],
+              ["/.netlify/functions/server", { "x-netlify-original-pathname": "//attacker.invalid/private", "x-netlify-original-search": "%" }],
+            ];
+            const results = [];
+            for (const [path, headers] of requests) {
+              const response = await handler(new Request(new URL(path, "https://example.com"), { headers }), {});
+              results.push({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()).toString("base64") });
+            }
+            console.log(JSON.stringify(results));
+          `;
+          const { stdout } = await execa(process.execPath, [
+            "--input-type=module",
+            "--eval",
+            script,
+          ]);
+          const [denied, internal, external, encoded, directCopy, spoofedHeader, malformed] =
+            destr<{ status: number; headers: Record<string, string>; body: string }[]>(stdout);
+          const body = (result: { body: string }) => Buffer.from(result.body, "base64").toString();
+
+          expect(denied.status).toBe(404);
+          expect(body(denied)).not.toContain("internal static asset");
+
+          expect(internal.status).toBe(200);
+          expect(destr(body(internal))).toEqual({
+            status: 206,
+            body: "internal",
+            contentType: "text/plain; charset=utf-8",
+            contentRange: "bytes 0-7/22",
+          });
+
+          expect(external.status).toBe(206);
+          expect(body(external)).toBe("internal");
+
+          expect(encoded.status).toBe(200);
+          expect(encoded.headers["content-encoding"]).toBe("gzip");
+          expect(Buffer.from(encoded.body, "base64")).toEqual(expectedGzip);
+
+          expect(directCopy.status).toBe(404);
+          expect(body(directCopy)).not.toContain("protected compressed content");
+
+          expect(spoofedHeader.status).toBe(200);
+          expect(body(spoofedHeader)).toBe("ok");
+          expect(malformed.status).toBe(404);
+          expect(body(malformed)).not.toContain("internal static asset");
+        } finally {
+          await fsp.rename(hiddenPublicDir, publicDir);
+          await fsp.rm(isolatedDir, { recursive: true, force: true });
+        }
+      });
+
+      describe("restoreRewrittenRequest", () => {
+        it("restores Netlify's original URL without losing server request properties", async () => {
+          const waitUntil = vi.fn();
+          const request = Object.assign(
+            new Request("https://example.com/.netlify/functions/server?rewrite=true", {
+              method: "POST",
+              body: "payload",
+              headers: {
+                "x-netlify-original-pathname": "/private/a%20b",
+                "x-netlify-original-search": "query=a%26b",
+                "x-test": "retained",
+              },
+            }) as ServerRequest,
+            {
+              context: { test: true },
+              runtime: { name: "netlify" },
+              waitUntil,
+              ip: "127.0.0.1",
+            }
+          );
+          const restored = restoreRewrittenRequest(request) as ServerRequest;
+          expect(restored.url).toBe("https://example.com/private/a%20b?query=a%26b");
+          expect(restored.method).toBe("POST");
+          expect(await restored.text()).toBe("payload");
+          expect(restored.headers.get("x-test")).toBe("retained");
+          expect(restored.headers.has("x-netlify-original-pathname")).toBe(false);
+          expect(restored.headers.has("x-netlify-original-search")).toBe(false);
+          expect(restored.context).toBe(request.context);
+          expect(restored.runtime).toBe(request.runtime);
+          expect(restored.waitUntil).toBe(waitUntil);
+          expect(restored.ip).toBe("127.0.0.1");
+        });
+
+        it("only trusts valid original paths on function endpoints", () => {
+          const ordinary = new Request("https://example.com/ordinary", {
+            headers: { "x-netlify-original-pathname": "/private/protected.txt" },
+          });
+          expect(restoreRewrittenRequest(ordinary)).toBe(ordinary);
+          for (const endpoint of ["functions", "edge-functions"]) {
+            for (const pathname of [
+              "//attacker.invalid/private",
+              "https://attacker.invalid/private",
+            ]) {
+              const invalid = new Request(`https://example.com/.netlify/${endpoint}/server`, {
+                headers: { "x-netlify-original-pathname": pathname },
+              });
+              expect(restoreRewrittenRequest(invalid)).toBe(invalid);
+            }
+          }
+        });
       });
 
       describe("matching ISR route rule with no max-age", () => {
@@ -285,15 +418,16 @@ describe("nitro:preset:netlify", async () => {
   });
 
   describe("generateNetlifyEdgeFunction", () => {
-    it("inlines the edge function config with static paths excluded", () => {
+    it("inlines the edge function config with static paths excluded", async () => {
       const nitro = {
         options: {
+          routeRules: {},
           baseURL: "/",
           framework: { name: "nitro", version: "3.x" },
           publicAssets: [{ baseURL: "build", dir: "build-dir", maxAge: 0 }],
         },
       } as unknown as Nitro;
-      expect(generateNetlifyEdgeFunction(nitro)).toMatchInlineSnapshot(`
+      expect(await generateNetlifyEdgeFunction(nitro)).toMatchInlineSnapshot(`
         "export { default } from "./main.mjs";
         export const config = {
           name: "edge server handler",
@@ -306,28 +440,30 @@ describe("nitro:preset:netlify", async () => {
     });
   });
 
-  describe("serveStatic disabled", () => {
+  describe("static asset access", () => {
     it.each(["/", "/base/"])(
       "routes protected files through the function before the CDN with baseURL %s",
       async (baseURL) => {
-        const dir = await fsp.mkdtemp(join(tmpdir(), "nitro-netlify-no-static-"));
+        const dir = await fsp.mkdtemp(join(tmpdir(), "nitro-netlify-static-"));
         try {
           const base = baseURL === "/" ? "" : baseURL.slice(0, -1);
           await fsp.mkdir(join(dir, "private"), { recursive: true });
           await fsp.writeFile(join(dir, "private/protected.txt"), "internal");
+          await fsp.writeFile(join(dir, "private/protected.txt.gz"), "compressed");
           await fsp.writeFile(join(dir, "private/reset.txt"), "public");
           await fsp.writeFile(join(dir, "public.txt"), "public");
           const nitro = {
             options: {
               baseURL,
               preset: "netlify",
-              serveStatic: false,
+              serveStatic: true,
               routeRules: {
                 "/private/**": { access: "internal" },
                 "/private/reset.txt": { access: false },
               },
-              framework: { name: "nitro", version: "3.x" },
               output: { publicDir: dir },
+              framework: { name: "nitro", version: "3.x" },
+              publicAssets: [],
             },
           } as unknown as Nitro;
           const config = await generateNetlifyFunction(nitro);
@@ -335,25 +471,58 @@ describe("nitro:preset:netlify", async () => {
           expect(config).toContain(`"${base}/public.txt"`);
           expect(config).toContain(`"${base}/private/reset.txt"`);
           expect(config).not.toContain(`"${base}/private/protected.txt"`);
+          expect(config).not.toContain(`"${base}/private/protected.txt.gz"`);
         } finally {
           await fsp.rm(dir, { recursive: true, force: true });
         }
       }
     );
 
-    it("does not bypass the edge function for existing protected files", () => {
-      const nitro = {
-        options: {
-          baseURL: "/",
-          preset: "netlify-edge",
-          serveStatic: false,
-          routeRules: { "/private/**": { access: "internal" } },
-          framework: { name: "nitro", version: "3.x" },
-          publicAssets: [],
-        },
-      } as unknown as Nitro;
-      expect(generateNetlifyEdgeFunction(nitro)).toContain("preferStatic: false");
-    });
+    for (const preset of ["netlify", "netlify-edge"]) {
+      const generate = (nitro: Nitro) =>
+        preset === "netlify" ? generateNetlifyFunction(nitro) : generateNetlifyEdgeFunction(nitro);
+      it(`rejects protected public assets without a reader in ${preset} functions`, async () => {
+        const dir = await fsp.mkdtemp(join(tmpdir(), "nitro-netlify-public-"));
+        try {
+          await fsp.mkdir(join(dir, "private"), { recursive: true });
+          await fsp.writeFile(join(dir, "private/protected.txt"), "protected");
+          const nitro = {
+            options: {
+              preset,
+              serveStatic: false,
+              baseURL: "/",
+              routeRules: { "/private/**": { access: "internal" } },
+              output: { publicDir: dir },
+              framework: { name: "nitro", version: "3.x" },
+              publicAssets: [],
+            },
+          } as unknown as Nitro;
+          await expect(generate(nitro)).rejects.toThrow(/access.*public assets.*serveStatic/);
+        } finally {
+          await fsp.rm(dir, { recursive: true, force: true });
+        }
+      });
+      it(`allows handler-only access rules in ${preset} functions`, async () => {
+        const dir = await fsp.mkdtemp(join(tmpdir(), "nitro-netlify-handlers-"));
+        try {
+          await fsp.writeFile(join(dir, "favicon.ico"), "ordinary");
+          const nitro = {
+            options: {
+              preset,
+              serveStatic: false,
+              baseURL: "/",
+              routeRules: { "/api/private/**": { access: "internal" } },
+              output: { publicDir: dir },
+              framework: { name: "nitro", version: "3.x" },
+              publicAssets: [],
+            },
+          } as unknown as Nitro;
+          await expect(generate(nitro)).resolves.toContain("config = {");
+        } finally {
+          await fsp.rm(dir, { recursive: true, force: true });
+        }
+      });
+    }
   });
 
   describe("writeConfig", () => {

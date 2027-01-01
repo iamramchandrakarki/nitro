@@ -136,6 +136,43 @@ describe("netlify _redirects and _headers", () => {
     expect(existsSync(join(dir, "public/base/_headers"))).toBe(false);
   });
 
+  it("guards protected paths before user redirects without disabling public resets", async () => {
+    const { dir, nitro } = await createNitro({
+      preset: "netlify",
+      serveStatic: true,
+      routeRules: {
+        "/protected/**": { access: "internal" },
+        "/protected/public.txt": { access: false },
+        "/other/exact.txt": { access: "internal" },
+        "GET /method/**": { access: "internal" },
+      },
+    });
+    await writeFile(
+      join(dir, "public/_redirects"),
+      [
+        "/ordinary /destination 302!",
+        "/other/exact.txt /public.txt 200!",
+        "/protected/* /public.txt 200!",
+        "/method/* /public.txt 200!",
+        "/protected/public.txt /rewritten.txt 302!",
+      ].join("\n")
+    );
+    await writeRedirects(nitro);
+    const lines = (await readFile(join(dir, "public/_redirects"), "utf8")).split("\n");
+    expect(lines).toEqual([
+      "/method/*\t/.netlify/functions/server\t200!",
+      "/other/exact.txt\t/.netlify/functions/server\t200!",
+      "/protected/public.txt\t/protected/public.txt\t200",
+      "/protected/*\t/.netlify/functions/server\t200!",
+      "/ordinary /destination 302!",
+      "/other/exact.txt /public.txt 200!",
+      "/protected/* /public.txt 200!",
+      "/method/* /public.txt 200!",
+      "/protected/public.txt /rewritten.txt 302!",
+      "",
+    ]);
+  });
+
   it("keeps a user fallback under the baseURL", async () => {
     const { dir, nitro } = await createNitro({
       baseURL: "/base/",

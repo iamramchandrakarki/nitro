@@ -1,8 +1,20 @@
 import { promises as fsp } from "node:fs";
 import type { Nitro, PublicAsset, PublicAssetVariant } from "nitro/types";
 import { createRouteRulesMatcher, normalizeRouteRules } from "h3/rules";
+import { glob } from "tinyglobby";
 import { resolve } from "pathe";
+import { hasAccessOverlap } from "../_utils/routes.ts";
+import { publicAssetId } from "../../utils/_public-asset-file.ts";
 import { ENCODING_EXTS } from "../../utils/compress.ts";
+
+export function hasStaticFileAccess(nitro: Nitro, file: string): boolean {
+  const ext = Object.values(ENCODING_EXTS).find((ext) => file.endsWith(ext));
+  return hasAccessOverlap(
+    publicAssetId(nitro.options.baseURL, ext ? file.slice(0, -ext.length) : file),
+    Object.entries(nitro.options.routeRules),
+    { baseURL: nitro.options.baseURL }
+  );
+}
 
 const MAX_FILE_SIZE = 1024 * 1024;
 const MAX_TOTAL_SIZE = 10 * 1024 * 1024;
@@ -14,7 +26,28 @@ export function hasStaticAssetAccess(nitro: Nitro): boolean {
 }
 
 export function usesStaticAssetAccess(nitro: Nitro): boolean {
-  return nitro.options.preset === "netlify-edge" && hasStaticAssetAccess(nitro);
+  return (
+    (nitro.options.preset === "netlify" || nitro.options.preset === "netlify-edge") &&
+    Boolean(nitro.options.serveStatic) &&
+    hasStaticAssetAccess(nitro)
+  );
+}
+
+export async function assertStaticAssetAccess(nitro: Nitro): Promise<void> {
+  if (nitro.options.serveStatic || !hasStaticAssetAccess(nitro)) {
+    return;
+  }
+  const files = await glob("**/*", {
+    cwd: nitro.options.output.publicDir,
+    absolute: false,
+    onlyFiles: true,
+    dot: true,
+  });
+  if (files.some((file) => hasStaticFileAccess(nitro, file))) {
+    throw new Error(
+      "Netlify route rules with `access` on public assets require `serveStatic: true` or `serveStatic: 'inline'`; `serveStatic: false` has no asset reader."
+    );
+  }
 }
 
 export async function renderNetlifyAssets(
