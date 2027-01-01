@@ -3,7 +3,7 @@ import { isAbsolute, resolve } from "pathe";
 import type { NitroOptions } from "nitro/types";
 import { importUnstorage, resolveKVMounts } from "../../utils/storage.ts";
 
-const cacheDrivers = new Set(["memory", "fs", "kv"]);
+const cacheDrivers = new Set(["memory", "fs", "kv", "cache-storage"]);
 
 export async function resolveCacheOptions(options: NitroOptions) {
   options.cache ??= {};

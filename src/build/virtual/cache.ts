@@ -39,6 +39,10 @@ function genStorage(config: NitroCacheConfig): string {
       return /* js */ `import { createFSCacheStorage } from "#nitro/runtime/cache-fs";
 export const createCacheStorage = () => createFSCacheStorage(${genValue({ dir: config.fs?.dir })});`;
     }
+    case "cache-storage": {
+      return /* js */ `import { createCacheStorageCache } from "#nitro/runtime/cache-storage";
+export const createCacheStorage = () => createCacheStorageCache(${genValue(config.cacheStorage || {})});`;
+    }
     default: {
       return /* js */ `import { createMemoryStorage } from "ocache";
 export const createCacheStorage = () => createMemoryStorage(${genValue(config.memory || {})});`;

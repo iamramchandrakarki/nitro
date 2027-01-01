@@ -59,6 +59,12 @@ describe("resolveCacheOptions", () => {
     expect(options.cache.driver).toBe("memory");
   });
 
+  it("accepts CacheStorage as an explicit opt-in", async () => {
+    const options = createOptions({ cache: { driver: "cache-storage" } });
+    await resolveCacheOptions(options);
+    expect(options.cache.driver).toBe("cache-storage");
+  });
+
   it("throws on an invalid driver", async () => {
     const options = createOptions({ cache: { driver: "redis" as any } });
     await expect(resolveCacheOptions(options)).rejects.toThrow("Invalid `cache.driver`");
@@ -107,6 +113,22 @@ describe("virtual/cache template", () => {
   it("uses fs storage", () => {
     const template = render({ driver: "fs", fs: { dir: "/app/.data/cache" } });
     expect(template).toContain(`createFSCacheStorage({"dir":"/app/.data/cache"})`);
+  });
+
+  it("uses CacheStorage", () => {
+    const template = render({
+      driver: "cache-storage",
+      cacheStorage: {
+        name: "app-cache",
+        baseUrl: "https://example.com/cache",
+        keyPrefix: "tenant:",
+      },
+    });
+    expect(template).toContain(`from "#nitro/runtime/cache-storage"`);
+    expect(template).toContain(
+      `createCacheStorageCache({"name":"app-cache","baseUrl":"https://example.com/cache","keyPrefix":"tenant:"})`
+    );
+    expect(template).not.toContain("createMemoryStorage");
   });
 
   it("splits global defaults for functions and handlers", () => {

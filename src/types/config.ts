@@ -1459,7 +1459,7 @@ export type StorageMounts = KVMounts;
 // Cache
 
 /** Cache storage driver. */
-export type NitroCacheDriver = "memory" | "fs" | "kv";
+export type NitroCacheDriver = "memory" | "fs" | "kv" | "cache-storage";
 
 /** Options shared by cached functions and cached handlers. */
 export type NitroCacheFunctionDefaults = Pick<
@@ -1494,6 +1494,7 @@ export interface NitroCacheConfig {
    * - `"memory"`: in-process LRU memory storage (not persisted across restarts).
    * - `"fs"`: filesystem storage (Node.js compatible runtimes only).
    * - `"kv"`: the Nitro [KV storage layer](https://nitro.build/docs/storage) (`useKV()`).
+   * - `"cache-storage"`: the runtime's native CacheStorage (experimental).
    *
    * Defaults to `"kv"` when a `cache` (or `cache:*` / `cache/*`) KV mount point is
    * configured, and to `"memory"` otherwise.
@@ -1514,6 +1515,19 @@ export interface NitroCacheConfig {
      * Defaults to `.data/cache`.
      */
     dir?: string;
+  };
+
+  /** Options for the experimental `cache-storage` driver. */
+  cacheStorage?: {
+    /** CacheStorage namespace. Defaults to `"nitro"`. */
+    name?: string;
+    /**
+     * Base URL for synthetic cache keys. Defaults to `"https://nitro.cache/"`.
+     * This URL is never fetched.
+     */
+    baseUrl?: string;
+    /** Prefix encoded before each ocache key. Defaults to no prefix. */
+    keyPrefix?: string;
   };
 
   /**
