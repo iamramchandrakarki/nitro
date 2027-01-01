@@ -17,6 +17,7 @@ import { importOXC } from "../../utils/oxc.ts";
 import { chain } from "../../utils/sync.ts";
 import { raw, RESOLVED_PREFIX as RAW_PREFIX, RESOLVED_RE as RAW_RE } from "../plugins/raw.ts";
 import { routeMeta } from "../plugins/route-meta.ts";
+import { importGlob } from "../plugins/import-glob.ts";
 import { tsconfigPaths } from "../plugins/tsconfig-paths.ts";
 import { resolveBuildPlugins } from "../plugins.ts";
 import {
@@ -55,6 +56,7 @@ export async function unbundledPlugins(
   );
 
   const plugins: EnvRunnerPlugin[] = [
+    withoutSourceMap(fromRollup(await importGlob(nitro))),
     virtualPlugin(),
     runtimeDepsPlugin(nitro, opts.sync),
     resolvePlugin(nitro, base.extensions),

@@ -1258,6 +1258,27 @@ export function testNitro(
     });
   });
 
+  it("import.meta.glob supports lazy, eager, named, and raw imports", async () => {
+    const { data } = await callHandler({ url: "/import-glob" });
+    expect(data.beforeLazyImports).toEqual(["first", "second file"]);
+    expect(data.afterLazyImports).toEqual(["first", "lazy", "second file"]);
+    expect(data.lazyMigrations).toEqual([
+      "../migrations/first.ts",
+      "../migrations/lazy.ts",
+      "../migrations/second file.ts",
+    ]);
+    expect(data.eagerFirst).toEqual({ "../migrations/first.ts": "first" });
+    expect(data.namedSecond).toEqual({ "/server/migrations/second file.ts": "second" });
+    expect(data.repeatedLazyDefaults).toEqual(["lazy", "lazy"]);
+    expect(data.rawNotes).toEqual({ "../notes/import-glob.md": "# Migration note\n" });
+    expect(data.lazyNotes).toEqual(["# Migration note\n"]);
+    expect(data.migrations).toEqual({
+      "../migrations/first.ts": "first",
+      "../migrations/lazy.ts": "lazy",
+      "../migrations/second file.ts": "second file default",
+    });
+  });
+
   it("json imports keep their contents", async () => {
     const { data } = await callHandler({ url: "/json-import" });
     expect(data).toEqual({

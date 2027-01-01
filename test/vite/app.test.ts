@@ -57,6 +57,19 @@ describe("vite:app", () => {
   });
 
   // #4868: `.svg` ids are checked by Vite's dev server access control, which denies ids with `:`
+  test("native import.meta.glob preserves Vite semantics", async () => {
+    const res = await fetch(`${serverURL}/api/glob`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      before: ["eager"],
+      after: ["eager", "lazy"],
+      named: "lazy",
+      eager: { "/migrations/eager.ts": "eager" },
+      aliased: { "/migrations/eager.ts": "eager" },
+      raw: { "./native.md": "# Native raw\n" },
+    });
+  });
+
   test("imports `.svg` files as text and bytes", async () => {
     const res = await fetch(`${serverURL}/api/svg`);
     expect(res.status).toBe(200);

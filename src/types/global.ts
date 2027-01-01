@@ -1,5 +1,9 @@
 import type { NitroOptions } from "./config.ts";
 
+type GlobModule = Record<string, unknown>;
+type LazyGlob<Module> = Record<string, () => Promise<Module>>;
+type EagerGlob<Module> = Record<string, Module>;
+
 export interface NitroImportMeta {
   dev?: boolean;
   envName?: string;
@@ -13,6 +17,38 @@ export interface NitroImportMeta {
   _asyncContext?: boolean;
   _tasks?: boolean;
   _websocket?: boolean;
+}
+
+export interface ImportGlobFunction {
+  <M = GlobModule>(glob: string | readonly string[]): LazyGlob<M>;
+  <M = GlobModule>(
+    glob: string | readonly string[],
+    options: { eager?: false; ignore?: string | readonly string[] }
+  ): LazyGlob<M>;
+  <M = GlobModule>(
+    glob: string | readonly string[],
+    options: { eager: true; import?: "*"; ignore?: string | readonly string[] }
+  ): EagerGlob<M>;
+  <M = GlobModule>(
+    glob: string | readonly string[],
+    options: { eager?: false; import: "*"; ignore?: string | readonly string[] }
+  ): LazyGlob<M>;
+  <T = unknown>(
+    glob: string | readonly string[],
+    options: { eager: true; import: string; ignore?: string | readonly string[] }
+  ): EagerGlob<T>;
+  <T = unknown>(
+    glob: string | readonly string[],
+    options: { eager?: false; import: string; ignore?: string | readonly string[] }
+  ): LazyGlob<T>;
+  (
+    glob: string | readonly string[],
+    options: { eager: true; as: "raw"; ignore?: string | readonly string[] }
+  ): EagerGlob<string>;
+  (
+    glob: string | readonly string[],
+    options: { eager?: false; as: "raw"; ignore?: string | readonly string[] }
+  ): LazyGlob<string>;
 }
 
 declare global {

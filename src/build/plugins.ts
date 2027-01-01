@@ -6,6 +6,7 @@ import type { ExternalsTraceOptions } from "nf3";
 import { virtualTemplates } from "./virtual/_all.ts";
 import { unwasm } from "unwasm/plugin";
 import { routeMeta } from "./plugins/route-meta.ts";
+import { importGlob } from "./plugins/import-glob.ts";
 import { serverMain } from "./plugins/server-main.ts";
 import { virtual, virtualDeps } from "./plugins/virtual.ts";
 import { sourcemap } from "./plugins/sourcemap.ts";
@@ -46,6 +47,11 @@ export async function baseBuildPlugins(nitro: Nitro, base: BaseBuildConfig) {
 
   // Inject globalThis.__server_main__
   plugins.push(serverMain(nitro));
+
+  // Glob imports (Vite handles these natively)
+  if (nitro.options.builder !== "vite") {
+    plugins.push(await importGlob(nitro));
+  }
 
   // Raw Imports
   plugins.push(await importAttributes(nitro, base), raw());
