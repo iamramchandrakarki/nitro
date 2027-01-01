@@ -1269,6 +1269,7 @@ export function testNitro(
     ]);
     expect(data.eagerFirst).toEqual({ "../migrations/first.ts": "first" });
     expect(data.namedSecond).toEqual({ "/server/migrations/second file.ts": "second" });
+    expect(data.namespaceSecond).toEqual({ value: "second", default: "second file default" });
     expect(data.repeatedLazyDefaults).toEqual(["lazy", "lazy"]);
     expect(data.rawNotes).toEqual({ "../notes/import-glob.md": "# Migration note\n" });
     expect(data.lazyNotes).toEqual(["# Migration note\n"]);

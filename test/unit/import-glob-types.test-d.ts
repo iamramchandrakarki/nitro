@@ -6,6 +6,10 @@ interface Migration {
 
 declare const glob: ImportGlobFunction;
 
+const lazyDirect: Record<string, () => Promise<Migration>> = import.meta.glob<Migration>(
+  "../migrations/*.ts"
+);
+
 const eagerRaw: Record<string, string> = glob("../notes/*.md", { as: "raw", eager: true });
 const lazyRaw: Record<string, () => Promise<string>> = glob("../notes/*.md", { as: "raw" });
 const exclusions: Record<string, () => Promise<Migration>> = glob<Migration>(
@@ -22,4 +26,5 @@ void Promise.all([
   Promise.resolve(lazyRaw),
   Promise.resolve(exclusions),
   Promise.resolve(aliased),
+  Promise.resolve(lazyDirect),
 ]);

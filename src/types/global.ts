@@ -5,6 +5,7 @@ type LazyGlob<Module> = Record<string, () => Promise<Module>>;
 type EagerGlob<Module> = Record<string, Module>;
 
 export interface NitroImportMeta {
+  glob?: ImportGlobFunction;
   dev?: boolean;
   envName?: string;
   preset?: NitroOptions["preset"];

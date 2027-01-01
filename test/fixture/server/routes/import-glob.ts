@@ -18,6 +18,10 @@ const namedSecond = import.meta.glob<string>("#migrations/second file.ts", {
   eager: true,
   import: "value",
 });
+const namespaceSecond = import.meta.glob<{
+  default: string;
+  value: string;
+}>("#migrations/second file.ts", { import: "*" });
 // @ts-ignore -- Legacy Vite 'as' syntax is supported by Nitro's non-Vite plugin.
 const rawNotes = import.meta.glob("../notes/*.md", { as: "raw", eager: true });
 // @ts-ignore -- Legacy Vite 'as' syntax is supported by Nitro's non-Vite plugin.
@@ -40,6 +44,7 @@ export default defineHandler(async () => {
     migrations,
     eagerFirst,
     namedSecond,
+    namespaceSecond: await namespaceSecond["/server/migrations/second file.ts"](),
     repeatedLazyDefaults: repeatedLazyReads.map(
       (module) => (module as { default: string }).default
     ),

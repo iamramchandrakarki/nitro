@@ -65,7 +65,11 @@ export async function importGlob(nitro: Nitro): Promise<RollupPlugin> {
           }
           const patterns = parseGlobPatterns(call.arguments[0]);
           const options = parseGlobOptions(call.arguments[1]);
-          if (options.import && !/^[$A-Z_a-z][$\w]*$/.test(options.import)) {
+          if (
+            options.import &&
+            options.import !== "*" &&
+            !/^[$A-Z_a-z][$\w]*$/.test(options.import)
+          ) {
             throw unsupported(
               `the named import ${JSON.stringify(options.import)} is not a valid identifier`
             );
@@ -149,7 +153,7 @@ function importModule(
     );
     return name;
   }
-  return options.import || options.as
+  return (options.import && options.import !== "*") || options.as
     ? `() => import(${source}).then((__m) => __m[${JSON.stringify(options.import || "default")}])`
     : `() => import(${source})`;
 }

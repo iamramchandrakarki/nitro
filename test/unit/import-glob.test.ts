@@ -105,6 +105,16 @@ describe("import.meta.glob transform", () => {
     expect(notes?.code).toContain(`"./notes/readme.md": __nitro_glob_0_0`);
   });
 
+  it("emits lazy namespace imports for import '*'", async () => {
+    const result = await transform(
+      `const migrations = import.meta.glob("./migrations/first.ts", { import: "*" });`
+    );
+    expect(result?.code).toContain(
+      `"./migrations/first.ts": () => import("./migrations/first.ts")`
+    );
+    expect(result?.code).not.toContain('__m["*"]');
+  });
+
   it("supports multiple literal patterns, aliases, and static exclusions", async () => {
     const result = await transform(
       `const migrations = import.meta.glob(["#migrations/*.ts", "./migrations/*.ts", "./notes/*.md"], { ignore: ["#migrations/first.ts", "./notes/ignored.md"] });`
