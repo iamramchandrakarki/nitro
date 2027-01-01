@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "pathe";
-import type { Expression, Literal } from "estree";
 import type { Nitro, NitroEventHandler } from "nitro/types";
 import type { Plugin, RollupLog } from "rollup";
 import type { Plugin as VitePlugin } from "vite";
@@ -8,10 +7,12 @@ import { viteDepPaths } from "../vite/_import.ts";
 import { importOXC } from "../../utils/oxc.ts";
 import { escapeRegExp } from "../../utils/regex.ts";
 import { chain } from "../../utils/sync.ts";
+import { isolateRouteMeta } from "./_route-meta-source.ts";
 
 const PREFIX = "\0nitro:route-meta:";
+const NOT_STATIC = Symbol("not-static");
 
-export async function routeMeta(nitro: Nitro) {
+export async function routeMeta(nitro: Nitro, opts: { sync?: boolean } = {}) {
   let oxc = await importOXC({ dir: nitro.options.rootDir, paths: viteDepPaths(nitro) });
   return {
     name: "nitro:route-meta",
@@ -54,12 +55,13 @@ export async function routeMeta(nitro: Nitro) {
       filter: {
         id: new RegExp(`^${escapeRegExp(PREFIX)}`),
       },
-      handler(code, id) {
+      handler(code: string, id: string) {
         const { parseSync, transformSync } = oxc;
-        let meta: NitroEventHandler["meta"] | null = null;
+        const fullPath = id.slice(PREFIX.length).replace(/\?meta$/, "");
+        let meta: NitroEventHandler["meta"] | typeof NOT_STATIC | null = null;
 
         try {
-          const transformRes = transformSync(id, code, { tsconfig: false });
+          const transformRes = transformSync(fullPath, code, { tsconfig: false });
           if (transformRes.errors?.length > 0) {
             for (const error of transformRes.errors) {
               this.warn(error as unknown as RollupLog);
@@ -81,12 +83,49 @@ export async function routeMeta(nitro: Nitro) {
               node.expression.callee.name === "defineRouteMeta" &&
               node.expression.arguments.length === 1
             ) {
-              meta = astToObject(node.expression.arguments[0] as any);
-              break;
+              const metaNode = node.expression.arguments[0];
+              meta = astToStatic(metaNode);
+              if (meta !== NOT_STATIC) {
+                break;
+              }
+              if (!nitro.options.experimental?.dynamicRouteMeta) {
+                nitro.logger.warn(
+                  `[handlers-meta] Cannot extract route meta for: ${fullPath}: defineRouteMeta uses a non-literal expression. Set experimental.dynamicRouteMeta to true to enable dynamic evaluation. Using empty route metadata.`
+                );
+                meta = {};
+                break;
+              }
+              if (opts.sync) {
+                nitro.logger.warn(
+                  `[handlers-meta] Dynamic route metadata in ${fullPath} requires a bundle and is unavailable in the synchronous self-runner. Using empty route metadata.`
+                );
+                meta = {};
+                break;
+              }
+              const source = isolateRouteMeta(transformRes.code, program, metaNode);
+              return import("./_route-meta-evaluate.ts")
+                .then(({ evaluateRouteMeta }) => evaluateRouteMeta(nitro, source, fullPath))
+                .then((meta) => ({
+                  code: `export default ${JSON.stringify(meta)};`,
+                  map: null,
+                  moduleType: "js" as const,
+                }))
+                .catch((error) => {
+                  const message = error instanceof Error ? error.message : String(error);
+                  nitro.logger.warn(
+                    `[handlers-meta] Cannot evaluate defineRouteMeta in ${fullPath}: ${message}. Using empty route metadata.`
+                  );
+                  return {
+                    code: "export default {};",
+                    map: null,
+                    moduleType: "js" as const,
+                  };
+                });
             }
           }
         } catch (error) {
-          nitro.logger.warn(`[handlers-meta] Cannot extra route meta for: ${id}: ${error}`);
+          nitro.logger.warn(`[handlers-meta] Cannot extract route meta for: ${fullPath}: ${error}`);
+          meta = {};
         }
 
         return {
@@ -99,24 +138,44 @@ export async function routeMeta(nitro: Nitro) {
   } satisfies Plugin & Pick<VitePlugin, "perEnvironmentStartEndDuringDev">;
 }
 
-function astToObject(node: Expression | Literal): any {
-  switch (node.type) {
+function astToStatic(node: any): any {
+  switch (node?.type) {
     case "ObjectExpression": {
-      const obj: Record<string, any> = {};
+      const obj: Record<string, any> = Object.create(null);
       for (const prop of node.properties) {
-        if (prop.type === "Property") {
-          const key = (prop.key as any).name ?? (prop.key as any).value;
-          obj[key] = astToObject(prop.value as any);
+        if (prop.type !== "Property" || prop.kind !== "init" || prop.method) {
+          return NOT_STATIC;
         }
+        const key = prop.computed ? astToStatic(prop.key) : (prop.key.name ?? prop.key.value);
+        const value = astToStatic(prop.value);
+        if (
+          value === NOT_STATIC ||
+          (prop.computed && typeof key !== "string" && typeof key !== "number")
+        ) {
+          return NOT_STATIC;
+        }
+        obj[key] = value;
       }
       return obj;
     }
     case "ArrayExpression": {
-      return node.elements.map((el) => astToObject(el as any)).filter((obj) => obj !== undefined);
+      const array = [];
+      for (const element of node.elements) {
+        const value = element ? astToStatic(element) : null;
+        if (value === NOT_STATIC) {
+          return NOT_STATIC;
+        }
+        array.push(value);
+      }
+      return array;
     }
     case "Literal": {
-      return node.value;
+      return node.regex ||
+        (typeof node.value === "number" && !Number.isFinite(node.value)) ||
+        typeof node.value === "bigint"
+        ? NOT_STATIC
+        : node.value;
     }
-    // No default
   }
+  return NOT_STATIC;
 }

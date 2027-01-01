@@ -76,7 +76,7 @@ export async function unbundledPlugins(
   }
 
   if (nitro.options.experimental.openAPI) {
-    plugins.push(fromRollup(await routeMeta(nitro)));
+    plugins.push(fromRollup(await routeMeta(nitro, { sync: opts.sync })));
   }
 
   // The workerd runner has its own plugin (`resolveRunnerDeps`)

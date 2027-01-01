@@ -388,6 +388,13 @@ export interface NitroOptions extends PresetOptions {
      */
     openAPI?: boolean;
     /**
+     * Evaluate non-literal `defineRouteMeta` expressions at build time.
+     *
+     * @experimental
+     * @see https://nitro.build/docs/openapi
+     */
+    dynamicRouteMeta?: boolean;
+    /**
      * See https://github.com/microsoft/TypeScript/pull/51669
      */
     typescriptBundlerResolution?: boolean;
