@@ -4,6 +4,7 @@ import type { CompileRouterToStringOptions } from "rou3/compiler";
 
 import { join } from "pathe";
 import { runtimeDir } from "#nitro/meta";
+import { matchesRouteTarget } from "./build/route-target-rules.ts";
 import { normalizeRoute } from "h3";
 import { addRoute, createRouter, findRoute, findAllRoutes } from "rou3";
 import { compileRouterToString } from "rou3/compiler";
@@ -81,7 +82,13 @@ export function initNitroRouting(nitro: Nitro) {
         }),
         ...nitro.options.handlers.map((handler) => ({ handler, source: "handlers" as const })),
         ...nitro.scannedHandlers.map((handler) => ({ handler, source: "scan" as const })),
-      ].filter(({ handler }) => handler && !handler.middleware && matchesEnv(handler)),
+      ].filter(
+        ({ handler }) =>
+          handler &&
+          !handler.middleware &&
+          matchesEnv(handler) &&
+          matchesRouteTarget(nitro, handler)
+      ),
     });
     if (nitro.options.serverEntry && nitro.options.serverEntry.handler) {
       _routes.push({
@@ -114,7 +121,7 @@ export function initNitroRouting(nitro: Nitro) {
 
     // Update middleware
     const _middleware = [...nitro.scannedHandlers, ...nitro.options.handlers].filter(
-      (h) => h && h.middleware && matchesEnv(h)
+      (h) => h && h.middleware && matchesEnv(h) && matchesRouteTarget(nitro, h)
     );
     if (nitro.options.serveStatic) {
       _middleware.unshift({
@@ -190,7 +197,7 @@ export function matchNitroRoute(
   return { handlers, explicit: handlers.some((h) => h?.route && !isCatchAllRoute(h.route)) };
 }
 
-function isCatchAllRoute(route: string) {
+export function isCatchAllRoute(route: string) {
   return route === "/**" || route.startsWith("/**:") || /^\/:\w+\(\.\*\)$/.test(route);
 }
 

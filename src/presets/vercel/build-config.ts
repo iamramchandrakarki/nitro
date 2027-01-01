@@ -3,7 +3,7 @@ import mime from "mime";
 import type { Nitro, PrerenderRoute } from "nitro/types";
 import { withoutLeadingSlash } from "ufo";
 import { REGEX_GROUP_RE } from "../_utils/routes.ts";
-import type { VercelBuildConfigV3 } from "./types.ts";
+import type { VercelBuildConfigV3, VercelBuildRoute } from "./types.ts";
 import { type ObservabilityRoute, SURROUNDING_SLASH_RE } from "./functions.ts";
 import {
   createRouteContext,
@@ -23,7 +23,11 @@ import { getVercelBuildOutputSchedules, getVercelSchedulesMode } from "./schedul
 
 // https://vercel.com/docs/build-output-api/configuration
 
-export function generateBuildConfig(nitro: Nitro, o11Routes?: ObservabilityRoute[]) {
+export function generateBuildConfig(
+  nitro: Nitro,
+  o11Routes?: ObservabilityRoute[],
+  targetRoutes: VercelBuildRoute[] = []
+) {
   const ctx = createRouteContext(nitro);
 
   const publicAssetRoutes = getPublicAssetRoutes(nitro.options.publicAssets, {
@@ -80,6 +84,7 @@ export function generateBuildConfig(nitro: Nitro, o11Routes?: ObservabilityRoute
     ...getISRRoutes(nitro, ctx),
     // Route function config routes
     ...getFunctionRuleRoutes(nitro, ctx),
+    ...targetRoutes,
     // Observability routes
     ...getObservabilityFunctionRoutes(nitro, o11Routes, ctx),
     ...getFallbackRoutes(nitro, ctx, { staticNotFound })

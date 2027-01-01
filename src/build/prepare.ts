@@ -12,11 +12,14 @@ export async function prepare(nitro: Nitro, opts: PrepareOptions = {}) {
     const { assertUnbundledSupport } = await import("./unbundled/build.ts");
     assertUnbundledSupport(nitro);
   }
-  const dirsToClean = [
-    nitro.options.output.dir,
-    ...(!nitro.options.noPublicDir ? [nitro.options.output.publicDir] : []),
-    ...(!nitro.options.static ? [nitro.options.output.serverDir] : []),
-  ];
+  const dirsToClean =
+    typeof nitro.options._routeTarget === "string"
+      ? [...(!nitro.options.static ? [nitro.options.output.serverDir] : [])]
+      : [
+          nitro.options.output.dir,
+          ...(!nitro.options.noPublicDir ? [nitro.options.output.publicDir] : []),
+          ...(!nitro.options.static ? [nitro.options.output.serverDir] : []),
+        ];
 
   const generatedAssetDirs = new Set(opts.generatedAssetDirs?.map((dir) => resolve(dir)));
   for (const asset of nitro.options.publicAssets) {

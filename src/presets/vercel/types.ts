@@ -5,16 +5,18 @@ import type { OptionalDepType } from "../../types/_utils.ts";
  * Vercel Build Output Configuration
  * @see https://vercel.com/docs/build-output-api/v3
  */
+export interface VercelBuildRoute {
+  src: string;
+  dest?: string;
+  headers?: Record<string, string>;
+  continue?: boolean;
+  status?: number;
+}
+
 export interface VercelBuildConfigV3 {
   version: 3;
   routes?: (
-    | {
-        src: string;
-        dest?: string;
-        headers?: Record<string, string>;
-        continue?: boolean;
-        status?: number;
-      }
+    | VercelBuildRoute
     | {
         handle: string;
       }

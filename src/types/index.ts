@@ -24,4 +24,9 @@ export * from "./prerender.ts";
 export * from "./preset.ts";
 export * from "./build.ts";
 export * from "./route-rules.ts";
+export type {
+  NitroRouteTarget,
+  NitroRouteTargetBuild,
+  NitroRouteTargetBuilds,
+} from "./route-targets.ts";
 export * from "./srvx.ts";

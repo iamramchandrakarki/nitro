@@ -1,11 +1,16 @@
-import type { Nitro } from "nitro/types";
+import type { Nitro, NitroBuildInfo } from "nitro/types";
 import { existsSync } from "node:fs";
 import { resolve } from "pathe";
 import { compressPublicAssets } from "../utils/compress.ts";
 import { createWatcher } from "../utils/watch.ts";
+import { buildRouteTargets } from "./route-targets.ts";
 
 export async function build(nitro: Nitro) {
-  if (!nitro.options.dev && nitro.options.compressPublicAssets) {
+  if (
+    !nitro.options.dev &&
+    nitro.options.compressPublicAssets &&
+    typeof nitro.options._routeTarget !== "string"
+  ) {
     nitro.hooks.hookOnce("close", async () => {
       if (existsSync(nitro.options.output.publicDir)) {
         await compressPublicAssets(nitro);
@@ -22,32 +27,37 @@ export async function build(nitro: Nitro) {
   switch (nitro.options.builder) {
     case "rollup": {
       const { rollupBuild } = await import("./rollup/build.ts");
-      return rollupBuild(nitro);
+      return finishBuild(nitro, await rollupBuild(nitro));
     }
     case "rolldown": {
       const { rolldownBuild } = await import("./rolldown/build.ts");
-      return rolldownBuild(nitro);
+      return finishBuild(nitro, await rolldownBuild(nitro));
     }
     case "rspack": {
       const { rspackBuild } = await import("./rspack/build.ts");
-      return rspackBuild(nitro);
+      return finishBuild(nitro, await rspackBuild(nitro));
     }
     case "bun": {
       const { bunBuild } = await import("./bun/build.ts");
-      return bunBuild(nitro);
+      return finishBuild(nitro, await bunBuild(nitro));
     }
     case "vite": {
       const { viteBuild } = await import("./vite/build.ts");
-      return viteBuild(nitro);
+      return finishBuild(nitro, await viteBuild(nitro));
     }
     case false: {
       const { unbundledBuild } = await import("./unbundled/build.ts");
-      return unbundledBuild(nitro);
+      return finishBuild(nitro, await unbundledBuild(nitro));
     }
     default: {
       throw new Error(`Unknown builder: ${nitro.options.builder}`);
     }
   }
+}
+
+async function finishBuild(nitro: Nitro, buildInfo: NitroBuildInfo | undefined | void) {
+  await buildRouteTargets(nitro);
+  return buildInfo;
 }
 
 // The renderer template is compiled at build time: rebuild when it changes (bundlers watch it

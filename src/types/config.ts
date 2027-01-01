@@ -41,6 +41,7 @@ import type {
 import type { CommonJSOptions } from "./_bundler.ts";
 import type { RollupConfig } from "./build.ts";
 import type { NormalizedRouteRules, RouteRuleConfig } from "./route-rules.ts";
+import type { NitroRouteTarget } from "./route-targets.ts";
 import type { JsonValue, OptionalDepType, SerializableOptions } from "./_utils.ts";
 
 /**
@@ -54,6 +55,8 @@ import type { JsonValue, OptionalDepType, SerializableOptions } from "./_utils.t
 export interface NitroOptions extends PresetOptions {
   // Internal
   _config: NitroConfig;
+  /** @internal */
+  _routeTarget?: string | false;
   _c12: ResolvedConfig<NitroConfig> | ConfigWatcher<NitroConfig>;
   _cli?: {
     command?: string;
@@ -381,6 +384,8 @@ export interface NitroOptions extends PresetOptions {
    * @see https://nitro.build/config/features#experimental
    */
   experimental: {
+    /** @experimental Explicit secondary Vercel edge builds, off by default. */
+    routeTargets?: Record<string, NitroRouteTarget>;
     /**
      * Enable experimental OpenAPI support
      *
