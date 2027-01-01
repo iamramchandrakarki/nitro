@@ -16,6 +16,7 @@ import {
   moveCFRedirects,
 } from "./utils.ts";
 import { setupDevEntryExports, setupEntryExports } from "./entry-exports.ts";
+import { shouldUseBuiltinTracingSink } from "../../config/resolvers/tracing.ts";
 import { cloudflareOutputRewrites } from "./output-plugins.ts";
 
 export type { CloudflareOptions as PresetOptions } from "./types.ts";
@@ -224,7 +225,7 @@ async function setupMiniflareDev(nitro: Nitro) {
  * startup, before any request is handled.
  */
 function setupTracingBridge(nitro: Nitro) {
-  if (!nitro.options.tracingChannel) {
+  if (!shouldUseBuiltinTracingSink(nitro.options)) {
     return;
   }
   nitro.options.plugins ??= [];

@@ -9,6 +9,7 @@ import { setupImmutableStaticFiles, generateImmutableManifest } from "./immutabl
 import { vercelDevModule } from "./dev.ts";
 import { getVercelSchedulesMode, setupVercelSchedules } from "./schedules.ts";
 import { setupTriggerGuards } from "./triggers.ts";
+import { shouldUseBuiltinTracingSink } from "../../config/resolvers/tracing.ts";
 import type { VercelFunctionTrigger } from "./types.ts";
 
 export type { VercelOptions as PresetOptions } from "./types.ts";
@@ -133,7 +134,7 @@ function setupEntryFormat(nitro: Nitro) {
 // (unshift) so it subscribes to the traced channels at startup, before
 // any request is handled.
 function setupTelemetry(nitro: Nitro) {
-  if (nitro.options.tracingChannel) {
+  if (shouldUseBuiltinTracingSink(nitro.options)) {
     nitro.options.plugins ??= [];
     nitro.options.plugins.unshift(join(presetsDir, "vercel/runtime/telemetry/plugin"));
   }

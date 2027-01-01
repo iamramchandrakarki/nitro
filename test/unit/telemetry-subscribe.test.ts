@@ -165,7 +165,7 @@ describe("subscribeTracedChannels completion semantics", () => {
     expect(completions[0].info.name).toBe("setItem");
   });
 
-  it("reports a rejected operation exactly once, at asyncEnd", async () => {
+  it("reports a rejected operation exactly once", async () => {
     const error = new Error("async failure");
     await expect(
       traced("unstorage.setItem", {}, async () => {

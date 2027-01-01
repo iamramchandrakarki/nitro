@@ -1,4 +1,4 @@
-import type { SpanInfo } from "./types.ts";
+import type { ChannelDescriber, SpanInfo } from "./types.ts";
 import { TRACED_CHANNELS } from "./channels.ts";
 import { Span } from "./span.ts";
 
@@ -18,99 +18,145 @@ export type SpanSink<S = unknown> = (
   state: S | undefined
 ) => void;
 
-export interface SubscribeTracedChannelsOptions<S> {
+export interface SubscribeTracedChannelsOptions<S = unknown> {
   /**
    * Called synchronously when a traced operation starts, inside its execution
    * context — where platform span APIs like Cloudflare's `enterSpan` must be
    * called. Returned state is handed back to `onSpan` at completion.
    */
-  onStart?: (info: SpanInfo) => S | undefined;
+  onStart?: (info: SpanInfo, data: unknown, startTimeUnixNano: string) => S | undefined;
+  /** Describe a custom channel's payload. Built-in channels have a default describer. */
+  describe?: ChannelDescriber;
 }
 
 /**
  * Subscribes to the tracing channels declared in `TRACED_CHANNELS` (produced by
- * h3, srvx, unstorage, …) and invokes `onSpan` once per traced operation:
- * normally at `asyncEnd`, or at `end` when the traced function threw
- * synchronously (`tracePromise` never publishes `asyncEnd` in that case).
- *
- * A `tracingChannel(<name>)` publishes to plain named channels
- * (`tracing:<name>:start`, `tracing:<name>:asyncEnd`, …). Subscribing to those
- * names directly — rather than wrapping `tracingChannel` — needs no global patch
- * and works regardless of when the producer creates the channel: `subscribe`
- * registers against the name whether the channel exists yet or not. Channels
- * absent from `TRACED_CHANNELS` are never observed.
- *
- * A no-op when `node:diagnostics_channel` is unavailable (non-Node runtimes).
+ * h3, srvx, unstorage, …) and invokes `onSpan` once per completed operation.
+ * Returns an idempotent disposer; without a diagnostics channel this is a no-op.
  */
 export function subscribeTracedChannels<S = unknown>(
   onSpan: SpanSink<S>,
   options?: SubscribeTracedChannelsOptions<S>
-): void {
+): () => void {
+  const disposers = Object.keys(TRACED_CHANNELS).map((name) =>
+    subscribeTracedChannel(name, onSpan, options)
+  );
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    for (const dispose of disposers) dispose();
+  };
+}
+
+/** Subscribe to one built-in or explicitly described application tracing channel. */
+export function subscribeTracedChannel<S = unknown>(
+  name: string,
+  onSpan: SpanSink<S>,
+  options?: SubscribeTracedChannelsOptions<S>
+): () => void {
   const diagnostics = globalThis.process?.getBuiltinModule?.("node:diagnostics_channel");
-  if (!diagnostics?.subscribe) return;
+  const describe = options?.describe || TRACED_CHANNELS[name];
+  if (!diagnostics?.subscribe || !describe) return () => {};
 
-  const onStart = options?.onStart;
-
-  // Carry the start time (and any start-time info / sink state) from `start`
-  // to completion without mutating the producer's context object.
-  interface Pending {
-    start: string;
-    info: SpanInfo | undefined;
-    state: S | undefined;
+  let channel = channels.get(name);
+  if (!channel) {
+    if (channels.size >= MAX_TRACED_CHANNELS) return () => {};
+    channel = subscribeChannel(name);
+    channels.set(name, channel);
   }
-  const pending = new WeakMap<object, Pending>();
-
-  for (const name of Object.keys(TRACED_CHANNELS)) {
-    const describe = TRACED_CHANNELS[name];
-
-    diagnostics.subscribe(`tracing:${name}:start`, (message) => {
-      const entry: Pending = { start: Span.nowUnixNano(), info: undefined, state: undefined };
-      if (onStart) {
-        try {
-          entry.info = describe(name, message);
-          entry.state = onStart(entry.info);
-        } catch {
-          // Malformed payload, or a sink failure (e.g. the platform refused to
-          // open a span) — no state; the completion callback still fires.
-        }
-      }
-      pending.set(message as object, entry);
-    });
-
-    const complete = (message: unknown) => {
-      const entry = pending.get(message as object);
-      if (entry === undefined) return;
-      pending.delete(message as object);
-
-      // Derive span name, kind and semantic attributes from the completed
-      // operation. A describer only throws on a payload shape it doesn't
-      // recognise (a producer that changed shape); fall back to the start-time
-      // info (held for `onStart` subscriptions) so stateful sinks still get
-      // the completion and can release their span.
-      let info: SpanInfo | undefined;
-      try {
-        info = describe(name, message);
-      } catch {}
-      info ??= entry.info;
-      if (info === undefined) return;
-
-      try {
-        onSpan(info, entry.start, (message as { error?: unknown }).error, entry.state);
-      } catch {
-        // A sink failure must never break the traced operation.
-      }
+  const pending = new WeakMap<object, { start: string; info?: SpanInfo; state?: S }>();
+  const started = (message: unknown) => {
+    if (!isObject(message) || pending.has(message)) return;
+    const entry: { start: string; info?: SpanInfo; state?: S } = {
+      start: Span.nowUnixNano(),
     };
+    try {
+      entry.info = describe(name, message);
+    } catch {}
+    if (options?.onStart && entry.info !== undefined) {
+      try {
+        entry.state = options.onStart(entry.info, message, entry.start);
+      } catch {}
+    }
+    pending.set(message, entry);
+  };
+  const complete = (message: unknown) => {
+    if (!isObject(message)) return;
+    const entry = pending.get(message);
+    if (entry === undefined) return;
+    pending.delete(message);
+    let info: SpanInfo | undefined;
+    try {
+      info = describe(name, message);
+    } catch {}
+    info ??= options?.onStart ? entry.info : undefined;
+    if (info === undefined) return;
+    const error = (message as { error?: unknown }).error;
+    try {
+      onSpan(info, entry.start, error, entry.state);
+    } catch {}
+  };
+  const ended = (message: unknown) => {
+    if (
+      isObject(message) &&
+      (Object.hasOwn(message, "error") || Object.hasOwn(message, "result"))
+    ) {
+      complete(message);
+    }
+  };
+  const subscriber = { started, complete, ended };
+  channel.subscribers.add(subscriber);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    channel.subscribers.delete(subscriber);
+    if (channel.subscribers.size === 0) {
+      channel.dispose();
+      channels.delete(name);
+    }
+  };
+}
 
-    diagnostics.subscribe(`tracing:${name}:asyncEnd`, complete);
+interface ChannelSubscriber {
+  started: (message: unknown) => void;
+  complete: (message: unknown) => void;
+  ended: (message: unknown) => void;
+}
 
-    // `tracePromise` never publishes `asyncEnd` when the traced function
-    // throws synchronously — only `end`, with `error` already set. In the
-    // normal async path `end` fires before the promise settles, while `error`
-    // is still unset, so the guard makes this a no-op there.
-    diagnostics.subscribe(`tracing:${name}:end`, (message) => {
-      if ((message as { error?: unknown }).error !== undefined) {
-        complete(message);
-      }
-    });
-  }
+const MAX_TRACED_CHANNELS = 256;
+const channels = new Map<string, ReturnType<typeof subscribeChannel>>();
+
+function subscribeChannel(name: string) {
+  const diagnostics = globalThis.process!.getBuiltinModule(
+    "node:diagnostics_channel"
+  ) as typeof import("node:diagnostics_channel");
+  const subscribers = new Set<ChannelSubscriber>();
+  const started = (message: unknown) => {
+    for (const subscriber of subscribers) subscriber.started(message);
+  };
+  const completed = (message: unknown) => {
+    for (const subscriber of subscribers) subscriber.complete(message);
+  };
+  const ended = (message: unknown) => {
+    for (const subscriber of subscribers) subscriber.ended(message);
+  };
+  diagnostics.subscribe(`tracing:${name}:start`, started);
+  diagnostics.subscribe(`tracing:${name}:asyncEnd`, completed);
+  diagnostics.subscribe(`tracing:${name}:end`, ended);
+  diagnostics.subscribe(`tracing:${name}:error`, completed);
+  return {
+    subscribers,
+    dispose() {
+      diagnostics.unsubscribe(`tracing:${name}:start`, started);
+      diagnostics.unsubscribe(`tracing:${name}:asyncEnd`, completed);
+      diagnostics.unsubscribe(`tracing:${name}:end`, ended);
+      diagnostics.unsubscribe(`tracing:${name}:error`, completed);
+    },
+  };
+}
+
+function isObject(value: unknown): value is object {
+  return (typeof value === "object" && value !== null) || typeof value === "function";
 }

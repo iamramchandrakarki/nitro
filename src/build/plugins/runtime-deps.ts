@@ -5,7 +5,7 @@ import { depPackageName } from "../../utils/_dep-path.ts";
 import { deps } from "../../utils/_deps.ts";
 import type { DepId } from "../../utils/_deps.ts";
 import { ensureDep, missingDepError, resolveDep } from "../../utils/dep.ts";
-import { pathRegExp } from "../../utils/regex.ts";
+import { pathRegExp, toPathRegExp } from "../../utils/regex.ts";
 
 /** Runtime dependencies of opt-in features, installed in the project on demand. */
 const optionalRuntimeDeps = (Object.keys(deps) as DepId[]).filter(
@@ -53,11 +53,21 @@ export function runtimeDeps(nitro: Nitro): Plugin {
       order: "pre",
       filter: { id: OPTIONAL_RUNTIME_DEPS_RE },
       async handler(id, importer, options) {
+        const externalAPI =
+          id === "@opentelemetry/api" &&
+          nitro.options.tracing?.exporter === id &&
+          nitro.options.node &&
+          !nitro.options.dev &&
+          !matchesNoExternals(id, nitro.options.noExternals);
         // Imports from user code and dependencies keep their regular resolution
-        if (!isRuntimeImporter(importer)) {
+        if (!isRuntimeImporter(importer) && !externalAPI) {
           return;
         }
         await ensureRuntimeDep(nitro, id);
+        if (externalAPI) {
+          // The application's SDK and Nitro's bridge must share the same API instance.
+          return { id, external: true };
+        }
         const path = resolveDep(id, {
           dir: nitro.options.rootDir,
           deps: nitro.options.deps,
@@ -72,6 +82,13 @@ export function runtimeDeps(nitro: Nitro): Plugin {
       },
     },
   };
+}
+
+function matchesNoExternals(id: string, noExternals: Nitro["options"]["noExternals"]): boolean {
+  return (
+    noExternals === true ||
+    (Array.isArray(noExternals) && noExternals.some((pattern) => toPathRegExp(pattern).test(id)))
+  );
 }
 
 function runtimeDepOptions(nitro: Nitro, id: string) {

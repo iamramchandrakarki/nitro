@@ -321,6 +321,9 @@ export interface NitroOptions extends PresetOptions {
   noPublicDir: boolean;
   tracingChannel?: undefined | TracingChannelOptions;
 
+  /** @experimental Optional external tracing sink configuration. */
+  tracing?: TracingOptions;
+
   /**
    * Build manifest options.
    */ manifest?: {
@@ -1224,6 +1227,8 @@ export interface NitroConfig
   renderer?: false | NitroOptions["renderer"];
   output?: Partial<NitroOptions["output"]>;
   tracingChannel?: boolean | TracingChannelOptions;
+  /** @experimental */
+  tracing?: TracingOptions;
 }
 
 // ------------------------------------------------------------
@@ -1378,6 +1383,18 @@ export interface ServerAssetDir {
   dir: string;
   /** Glob patterns to ignore when scanning the directory. */
   ignore?: string[];
+}
+
+/** @experimental External tracing options. */
+export interface TracingOptions {
+  /**
+   * One custom sink plugin, `@opentelemetry/api`, or `false`.
+   *
+   * OpenTelemetry providers and exporters remain application-owned. Selecting
+   * the API enables the tracing-channel producers, not an SDK.
+   * @experimental
+   */
+  exporter?: string | false;
 }
 
 /**

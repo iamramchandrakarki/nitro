@@ -57,6 +57,9 @@ importers:
       '@netlify/functions':
         specifier: ^7.1.1
         version: 7.1.1
+      '@opentelemetry/api':
+        specifier: ^1.10.0
+        version: 1.10.0
       '@rollup/plugin-alias':
         specifier: ^6.1.0
         version: 6.1.0(rollup@5.2.1)
@@ -83,7 +86,7 @@ importers:
         version: 2.3.7(@swc/helpers@0.5.24)
       '@scalar/api-reference':
         specifier: ^1.89.0
-        version: 1.89.0(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.1.2)(vite@8.4.6)(zod@4.6.7)
+        version: 1.89.0(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.1.2)(vite@8.4.6)(zod@4.6.7)
       '@scalar/openapi-types':
         specifier: ^0.9.10
         version: 0.9.10
@@ -110,7 +113,7 @@ importers:
         version: 0.4.14
       '@vercel/queue':
         specifier: ^0.12.1
-        version: 0.12.1
+        version: 0.12.1(@opentelemetry/api@1.10.0)
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
@@ -278,7 +281,7 @@ importers:
         version: 1.7.0
       unctx:
         specifier: ^3.0.1
-        version: 3.0.1(magic-string@1.5.4)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(unplugin@3.8.0)
+        version: 3.0.1(magic-string@1.5.4)(rolldown@1.6.0)(unplugin@3.8.0)
       unenv:
         specifier: ^2.0.0-rc.25
         version: 2.0.0-rc.25
@@ -296,7 +299,7 @@ importers:
         version: vite@7.3.8(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
       wrangler:
         specifier: ^4.177.0
         version: 4.177.0(@types/node@26.6.12)(vitest@5.1.2)
@@ -949,7 +952,7 @@ importers:
         version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       vitest:
         specifier: latest
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
 
   examples/websocket:
     devDependencies:
@@ -2084,6 +2087,10 @@ packages:
   '@oozcitak/util@11.0.3':
     resolution: {integrity: sha512-nxY0IuSe1WK4Ag5wGx1+fZBQyV2auhuL6ffac97QezSsGHe72T17d84mCXtxguu2eKRR9B8xXt2wp9uiziZMVw==}
     engines: {node: '>=20.0'}
+
+  '@opentelemetry/api@1.10.0':
+    resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
+    engines: {node: '>=8.0.0'}
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
@@ -8144,7 +8151,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 8.13.1
     optionalDependencies:
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
 
   '@codemirror/autocomplete@6.20.4':
     dependencies:
@@ -8838,6 +8845,8 @@ snapshots:
       '@oozcitak/util': 11.0.3
 
   '@oozcitak/util@11.0.3': {}
+
+  '@opentelemetry/api@1.10.0': {}
 
   '@oxc-project/types@0.164.0': {}
 
@@ -9572,7 +9581,7 @@ snapshots:
       - tailwindcss
       - typescript
 
-  '@scalar/api-reference@1.89.0(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.1.2)(vite@8.4.6)(zod@4.6.7)':
+  '@scalar/api-reference@1.89.0(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.1.2)(vite@8.4.6)(zod@4.6.7)':
     dependencies:
       '@headlessui/vue': 1.7.23(vue@3.5.48)
       '@scalar/agent-chat': 0.12.69(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.1.2)(zod@4.6.7)
@@ -9594,7 +9603,7 @@ snapshots:
       '@scalar/use-toasts': 0.11.3(typescript@7.1.2)
       '@scalar/validation': 0.6.11
       '@scalar/workspace-store': 0.81.2(typescript@7.1.2)
-      '@unhead/vue': 3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)(vue@3.5.48)
+      '@unhead/vue': 3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)(vue@3.5.48)
       '@vueuse/core': 15.1.0(vue@3.5.48)
       fuse.js: 7.5.0
       microdiff: 1.6.0
@@ -9616,7 +9625,6 @@ snapshots:
       - esbuild
       - lightningcss
       - nuxt
-      - oxc-parser
       - rolldown
       - rollup
       - supports-color
@@ -10633,16 +10641,16 @@ snapshots:
 
   '@ungap/structured-clone@1.4.1': {}
 
-  '@unhead/bundler@3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(unhead@3.5.5)(vite@8.4.6)':
+  '@unhead/bundler@3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(unhead@3.5.5)(vite@8.4.6)':
     dependencies:
       magic-string: 1.5.4
-      oxc-walker: 1.1.1(@oxc-project/types@0.164.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)
+      oxc-parser: link:shims/oxc-parser
+      oxc-walker: 1.1.1(@oxc-project/types@0.164.0)(rolldown@1.6.0)
       unhead: 3.5.5(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)
       unplugin: 3.8.0(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)
     optionalDependencies:
       esbuild: 0.28.2
       lightningcss: 1.33.0
-      oxc-parser: link:shims/oxc-parser
       rolldown: 1.6.0
       vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
     transitivePeerDependencies:
@@ -10654,9 +10662,9 @@ snapshots:
       - rollup
       - unloader
 
-  '@unhead/vue@3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)(vue@3.5.48)':
+  '@unhead/vue@3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)(vue@3.5.48)':
     dependencies:
-      '@unhead/bundler': 3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(rollup@5.2.1)(unhead@3.5.5)(vite@8.4.6)
+      '@unhead/bundler': 3.5.5(@oxc-project/types@0.164.0)(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(lightningcss@1.33.0)(rolldown@1.6.0)(rollup@5.2.1)(unhead@3.5.5)(vite@8.4.6)
       unhead: 3.5.5(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)
       unplugin: 3.8.0(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)
       vue: 3.5.48(typescript@7.1.2)
@@ -10672,7 +10680,6 @@ snapshots:
       - bun-types-no-globals
       - esbuild
       - lightningcss
-      - oxc-parser
       - rolldown
       - rollup
       - unloader
@@ -10693,12 +10700,14 @@ snapshots:
       '@vercel/cli-config': 0.5.0
       '@vercel/cli-exec': 1.1.0
 
-  '@vercel/queue@0.12.1':
+  '@vercel/queue@0.12.1(@opentelemetry/api@1.10.0)':
     dependencies:
       '@vercel/oidc': 5.1.0
       minimatch: 10.2.6
       mixpart: 0.0.7
       picocolors: 1.1.1
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
 
   '@vitejs/plugin-react@6.4.0(vite@8.4.6)':
     dependencies:
@@ -10736,7 +10745,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6)
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -13189,10 +13198,11 @@ snapshots:
 
   oxbox@0.1.1: {}
 
-  oxc-walker@1.1.1(@oxc-project/types@0.164.0)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0):
+  oxc-walker@1.1.1(@oxc-project/types@0.164.0)(rolldown@1.6.0):
+    dependencies:
+      oxc-parser: link:shims/oxc-parser
     optionalDependencies:
       '@oxc-project/types': 0.164.0
-      oxc-parser: link:shims/oxc-parser
       rolldown: 1.6.0
 
   oxfmt@0.85.0:
@@ -14266,10 +14276,11 @@ snapshots:
 
   ultrahtml@1.7.0: {}
 
-  unctx@3.0.1(magic-string@1.5.4)(oxc-parser@shims+oxc-parser)(rolldown@1.6.0)(unplugin@3.8.0):
+  unctx@3.0.1(magic-string@1.5.4)(rolldown@1.6.0)(unplugin@3.8.0):
+    dependencies:
+      oxc-parser: link:shims/oxc-parser
     optionalDependencies:
       magic-string: 1.5.4
-      oxc-parser: link:shims/oxc-parser
       rolldown: 1.6.0
       unplugin: 3.8.0(@rsbuild/core@2.3.10)(@rspack/core@2.3.7)(esbuild@0.28.2)(rolldown@1.6.0)(rollup@5.2.1)(vite@8.4.6)
 
@@ -14486,7 +14497,7 @@ snapshots:
     optionalDependencies:
       vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
-  vitest@5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6):
+  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.6)
@@ -14503,6 +14514,7 @@ snapshots:
       vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
+      '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.12
       '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
     transitivePeerDependencies:

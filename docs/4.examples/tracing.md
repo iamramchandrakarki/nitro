@@ -142,3 +142,63 @@ The request boundary comes from Nitro's `request`/`response` runtime hooks, so g
 | `srvx.request` | the whole request, with response status | the srvx server layer |
 
 <!-- /automd -->
+
+## External tracing
+
+**🧪 Experimental!** The `tracing.exporter` and `nitro/tracing` APIs marked `@experimental` may change.
+
+Use a Nitro plugin as a custom sink. Setting `exporter` enables the h3, srvx, unstorage and db0 producers, like `tracingChannel: true`, without enabling the automatic Cloudflare or Vercel tracing sink. You can restrict producers by combining it with `tracingChannel: { srvx: false, h3: true, unstorage: true, db0: true }`.
+
+```ts [nitro.config.ts]
+import { defineConfig } from "nitro";
+
+export default defineConfig({
+  tracing: {
+    exporter: "./telemetry/plugin.ts",
+  },
+});
+```
+
+The exporter module is resolved from the application project. Subscribe to all built-in channels, or describe an application-owned channel. Always dispose subscriptions when the app closes; the disposer is idempotent.
+
+```ts [telemetry/plugin.ts]
+import { definePlugin } from "nitro";
+import { subscribeTracedChannel } from "nitro/tracing";
+
+export default definePlugin((app) => {
+  const unsubscribe = subscribeTracedChannel(
+    "app.operation",
+    (info, startTimeUnixNano, error) => {
+      // Forward the completed signal to your telemetry provider.
+      console.log(info.name, startTimeUnixNano, error);
+    },
+    {
+      describe: () => ({
+        name: "application operation",
+        kind: 1,
+        attributes: [],
+      }),
+    },
+  );
+
+  app.hooks.hook("close", unsubscribe);
+});
+```
+
+Application channels can use Node's [`tracingChannel`](https://nodejs.org/api/diagnostics_channel.html#class-tracingchannel). Keep channel and span names low-cardinality, and do not put credentials or other sensitive values in payload attributes. Applications that only need built-in signals can call `subscribeTracedChannels` without a `describe` option.
+
+### OpenTelemetry
+
+Install `@opentelemetry/api` as an application dependency and select it as the exporter on a Node preset:
+
+```ts [nitro.config.ts]
+import { defineConfig } from "nitro";
+
+export default defineConfig({
+  tracing: {
+    exporter: "@opentelemetry/api",
+  },
+});
+```
+
+Nitro resolves the optional API from the application project and forwards normalized spans, attributes, errors and timings to its registered tracer provider. Your application remains responsible for installing and registering an [OpenTelemetry SDK, tracer provider, and exporter](https://opentelemetry.io/docs/languages/js/instrumentation/#initialize-tracing). Nitro does not choose an SDK, configure an exporter, or emit telemetry when external tracing is not configured.

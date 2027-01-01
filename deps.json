@@ -26,6 +26,14 @@
     },
     "unenv": { "version": "^2.0.0-rc.25", "reason": "Node.js compatibility", "autoInstall": true },
     "miniflare": { "version": "^4.20260730.0", "reason": "the `miniflare` dev runner" },
+    "@opentelemetry/api": {
+      "version": "^1.9.0",
+      "reason": "external tracing (`tracing.exporter`)",
+      "dev": false,
+      "autoInstall": true,
+      "projectOnly": true,
+      "runtime": true
+    },
     "@azure/functions": {
       "version": "^4.17.1",
       "reason": "the Azure Functions v4 programming model",
