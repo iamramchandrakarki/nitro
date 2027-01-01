@@ -1,7 +1,27 @@
 #!/usr/bin/env node
-import { defineCommand, runMain } from "citty";
-import { version as nitroVersion } from "#nitro/meta";
-import { showUsage } from "./_usage.ts";
+import * as nodeModule from "node:module";
+
+const cacheStatus = nodeModule.constants?.compileCacheStatus;
+const cacheResult = nodeModule.enableCompileCache?.();
+const flushCompileCache = nodeModule.flushCompileCache;
+if (cacheResult && cacheStatus) {
+  if (cacheResult.status === cacheStatus.FAILED) {
+    console.warn(
+      `Could not enable Nitro CLI compile cache: ${cacheResult.message || "unknown error"}`
+    );
+  }
+  if (
+    (cacheResult.status === cacheStatus.ENABLED ||
+      cacheResult.status === cacheStatus.ALREADY_ENABLED) &&
+    typeof flushCompileCache === "function"
+  ) {
+    process.once("exit", () => flushCompileCache());
+  }
+}
+
+const { defineCommand, runMain } = await import("citty");
+const { version: nitroVersion } = await import("#nitro/meta");
+const { showUsage } = await import("./_usage.ts");
 
 const main = defineCommand({
   meta: {
@@ -25,4 +45,4 @@ const main = defineCommand({
   },
 });
 
-runMain(main, { showUsage });
+await runMain(main, { showUsage });
