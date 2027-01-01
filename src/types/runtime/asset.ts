@@ -6,6 +6,8 @@ export interface PublicAsset {
   size: number;
   encoding?: string;
   data?: string;
+  /** Advertise this representation as a raw compression dictionary. */
+  dictionary?: { match: string };
   /**
    * Compressed copies of the file (at `path` with their extension), by encoding.
    *
@@ -20,6 +22,8 @@ export interface PublicAssetVariant {
   /** Only set when the asset has no plain file: variants share its `mtime` */
   mtime?: string;
   data?: string;
+  /** SHA-256 dictionary hash required by `Available-Dictionary`. */
+  dictionary?: { hash: string };
 }
 
 export interface AssetMeta {

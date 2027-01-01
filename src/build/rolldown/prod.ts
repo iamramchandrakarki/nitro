@@ -18,7 +18,10 @@ export async function buildProduction(
 
   await scanHandlers(nitro);
 
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 

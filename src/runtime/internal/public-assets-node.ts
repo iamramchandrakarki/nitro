@@ -17,6 +17,9 @@ export function readAsset(
   { encoding, range }: { encoding?: string; range?: { start: number; end: number } } = {}
 ): Promise<Uint8Array | ReadableStream<Uint8Array> | undefined> {
   const entry = (assets as Record<string, Source>)[id];
+  if (!entry || ((encoding === "dcb" || encoding === "dcz") && !entry.variants?.[encoding])) {
+    return Promise.resolve(undefined);
+  }
   const assetPath = entry.path + (encoding ? ENCODING_EXTS[encoding] : "");
   const size = (encoding ? entry.variants?.[encoding]?.size : entry.size) ?? 0;
   // Dev asset paths are absolute, and the Vite dev runner does not set `__nitro_main__`

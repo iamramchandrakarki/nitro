@@ -34,7 +34,10 @@ export async function buildProduction(
 export async function beforeServerBuild(nitro: Nitro) {
   await scanHandlers(nitro);
 
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 

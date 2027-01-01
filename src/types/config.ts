@@ -429,6 +429,17 @@ export interface NitroOptions extends PresetOptions {
     tasks?: boolean;
 
     /**
+     * Enable static public-asset compression dictionaries (RFC 9842).
+     *
+     * Requires production `serveStatic`. Dictionary generation is independent of
+     * `compressPublicAssets`; unsupported build-time codecs are skipped.
+     *
+     * @experimental Config shape and emitted sidecars may change.
+     * @see https://nitro.build/docs/assets#compression-dictionaries
+     */
+    compressionDictionary?: PublicAssetCompressionDictionary[];
+
+    /**
      * Log Nitro tracing-channel spans to the console.
      *
      * Enables a built-in, dependency-free telemetry sink that `console.log`s
@@ -1183,6 +1194,7 @@ export interface NitroConfig
         | "renderer"
         | "output"
         | "tracingChannel"
+        | "experimental"
       >
     >,
     C12InputConfig<NitroConfig> {
@@ -1224,6 +1236,9 @@ export interface NitroConfig
   renderer?: false | NitroOptions["renderer"];
   output?: Partial<NitroOptions["output"]>;
   tracingChannel?: boolean | TracingChannelOptions;
+  experimental?: Omit<NitroOptions["experimental"], "compressionDictionary"> & {
+    compressionDictionary?: PublicAssetCompressionDictionaryOptions[];
+  };
 }
 
 // ------------------------------------------------------------
@@ -1457,6 +1472,22 @@ export type StorageMount = KVMount;
 export type StorageMounts = KVMounts;
 
 // Cache
+
+export interface PublicAssetCompressionDictionary {
+  /** Public URL of the dictionary, relative to `baseURL`. For example: `/dictionary.js`. */
+  source: string;
+  /** Root-relative URL Pattern pathname advertised in `Use-As-Dictionary`. Defaults to paths below `baseURL`. */
+  match: string;
+  /** Glob selecting target files, relative to the public output directory. */
+  glob: string | string[];
+  /** Dictionary-compressed encodings to generate. Default: both `dcb` and `dcz`. */
+  encodings?: Array<"dcb" | "dcz">;
+}
+export type PublicAssetCompressionDictionaryOptions = Omit<
+  PublicAssetCompressionDictionary,
+  "match" | "glob"
+> &
+  Partial<Pick<PublicAssetCompressionDictionary, "match" | "glob">>;
 
 /** Cache storage driver. */
 export type NitroCacheDriver = "memory" | "fs" | "kv";

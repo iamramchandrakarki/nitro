@@ -11,8 +11,20 @@ export type PublicAssetsLookup = RuntimeLookup & {
   isPublicAssetBaseURL: (id: string) => boolean;
 };
 
-const EXTS: Record<string, string> = { br: ".br", gzip: ".gz", zstd: ".zst" };
-const ENCODINGS: Record<string, string> = { ".br": "br", ".gz": "gzip", ".zst": "zstd" };
+const EXTS: Record<string, string> = {
+  br: ".br",
+  gzip: ".gz",
+  zstd: ".zst",
+  dcb: ".dcb",
+  dcz: ".dcz",
+};
+const ENCODINGS: Record<string, string> = {
+  ".br": "br",
+  ".gz": "gzip",
+  ".zst": "zstd",
+  ".dcb": "dcb",
+  ".dcz": "dcz",
+};
 
 // The lookup over a manifest built from files (`/foo.css.br` is the `br` variant of `/foo.css`),
 // like the build does, with the `isPublicAssetURL` of the generated `#nitro/virtual/public-assets`
@@ -51,7 +63,7 @@ export function servedFile(served: ServedAsset | undefined): string | undefined 
 
 // The entry id and encoding a file is read with
 export function readArgs(file: string): [string, string | undefined] {
-  const ext = /\.(br|gz|zst)$/.exec(file)?.[0];
+  const ext = /\.(br|gz|zst|dcb|dcz)$/.exec(file)?.[0];
   return ext ? [file.slice(0, -ext.length), ENCODINGS[ext]] : [file, undefined];
 }
 

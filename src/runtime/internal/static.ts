@@ -3,7 +3,13 @@ import type { EventHandler, HTTPMethod } from "h3";
 import type { PublicAsset } from "nitro/types";
 import { decodePath, withoutTrailingSlash } from "ufo";
 import { isPublicAssetBaseURL, readAsset } from "#nitro/virtual/public-assets";
-import { ENCODING_EXTS, hasAsset, hasEncodedVariants, resolveAsset } from "./public-assets.ts";
+import {
+  ENCODING_EXTS,
+  hasAsset,
+  hasDictionaryVariants,
+  hasEncodedVariants,
+  resolveAsset,
+} from "./public-assets.ts";
 
 const METHODS = new Set(["HEAD", "GET"] as HTTPMethod[]);
 
@@ -32,13 +38,18 @@ export default defineHandler((event) => {
   }
 
   const encodings = getEncodings(event.req.headers.get("accept-encoding") || "");
-  const served = resolveAsset(id, encodings);
+  const availableDictionary = getAvailableDictionary(event.req.headers.get("available-dictionary"));
+  const served = resolveAsset(id, encodings, availableDictionary);
 
   // The selection depends on `Accept-Encoding` whenever compressed files exist (RFC 9110 12.5.5)
-  const vary = hasEncodedVariants(id);
-  if (vary) {
-    event.res.headers.append("Vary", "Accept-Encoding");
-    event.res.errHeaders.append("Vary", "Accept-Encoding");
+  const vary = hasDictionaryVariants(id)
+    ? ["Accept-Encoding", "Available-Dictionary"]
+    : hasEncodedVariants(id)
+      ? ["Accept-Encoding"]
+      : [];
+  for (const name of vary) {
+    event.res.headers.append("Vary", name);
+    event.res.errHeaders.append("Vary", name);
   }
 
   if (!served) {
@@ -49,6 +60,10 @@ export default defineHandler((event) => {
     return;
   }
   const { asset } = served;
+  for (const [name, value] of Object.entries(served.headers || {})) {
+    event.res.headers.set(name, value);
+    event.res.errHeaders.set(name, value);
+  }
 
   if (asset.etag && !event.res.headers.has("ETag")) {
     event.res.headers.set("ETag", asset.etag);
@@ -222,6 +237,11 @@ function parseAcceptEncoding(header: string): string[] {
 }
 
 type ByteRange = { start: number; end: number };
+
+function getAvailableDictionary(header: string | null): string | undefined {
+  const match = header?.trim().match(/^:([A-Za-z0-9+/]{43}=):$/);
+  return match?.[1];
+}
 
 // A single `bytes=` range (RFC 9110 14.1.2), like srvx's `staticMiddleware`; others serve the full asset
 function parseRange(header: string, size: number): ByteRange | "unsatisfiable" | undefined {

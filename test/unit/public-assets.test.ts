@@ -7,9 +7,11 @@ import { dirname, join, normalize } from "pathe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Nitro } from "nitro/types";
 
+import { createPublicAssetsLookup } from "../../src/runtime/internal/public-assets.ts";
 import publicAssets from "../../src/build/virtual/public-assets.ts";
 import { ENCODING_EXTS as WRITTEN_EXTS } from "../../src/utils/compress.ts";
 import { ENCODING_EXTS } from "../../src/runtime/internal/public-assets.ts";
+import { setDictionaryMetadata } from "../../src/utils/_dictionary-metadata.ts";
 import { readAsset as readNode } from "../../src/runtime/internal/public-assets-node.ts";
 import { readAsset as readInline } from "../../src/runtime/internal/public-assets-inline.ts";
 import { evalPublicAssets, loadPublicAssets, servedFile } from "./_public-assets.ts";
@@ -131,6 +133,14 @@ describe("public assets node reader", () => {
     expect(lastRead()).toBe(`${PUBLIC_DIR}/index.html.br`);
     await readNode("/index.html", { encoding: "zstd" });
     expect(lastRead()).toBe(`${PUBLIC_DIR}/index.html.zst`);
+  });
+
+  it("does not read unavailable dictionary variants", async () => {
+    setManifest({
+      "/app.dcz": { path: "../public/app.dcz", size: 10 },
+    });
+    await expect(readNode("/app.dcz", { encoding: "dcz" })).resolves.toBeUndefined();
+    expect(readFile).not.toHaveBeenCalled();
   });
 });
 
@@ -307,7 +317,9 @@ describe("virtual/public-assets lookup", () => {
     expect({ ...ENCODING_EXTS }).toEqual({ ...WRITTEN_EXTS });
   });
 
-  it.each(Object.entries(ENCODING_EXTS))("resolves a %s copy by its own name", (_, ext) => {
+  it.each(
+    Object.entries(ENCODING_EXTS).filter(([encoding]) => encoding !== "dcb" && encoding !== "dcz")
+  )("resolves a %s copy by its own name", (_, ext) => {
     const copies = loadPublicAssets({ "/foo.txt": asset, [`/foo.txt${ext}`]: asset });
     expect(copies.hasAsset(`/foo.txt${ext}`)).toBe(true);
     expect(servedFile(copies.resolveAsset(`/foo.txt${ext}`, [""]))).toBe(`/foo.txt${ext}`);
@@ -451,7 +463,8 @@ describe("public assets manifest", () => {
   async function buildManifest(
     files: Record<string, string>,
     serveStatic: Nitro["options"]["serveStatic"],
-    logger?: { warn: (message: string) => void }
+    logger?: { warn: (message: string) => void },
+    metadata?: Record<string, unknown>
   ) {
     const outDir = await mkdtemp(join(tmpdir(), "nitro-public-assets-"));
     tempDirs.push(outDir);
@@ -471,10 +484,43 @@ describe("public assets manifest", () => {
       },
       logger,
     } as unknown as Nitro;
+    if (metadata) {
+      setDictionaryMetadata(nitro, metadata as any);
+    }
     const template = publicAssets(nitro).find((t) => t.id === "#nitro/virtual/public-assets-data")!
       .template as () => Promise<string>;
     return template();
   }
+
+  it("stores dictionary hashes in variants and never exposes them as direct assets", async () => {
+    const hash = "pZGm1Av0IEBKARczz7exkNYsZb8LzaMrV7J32a2fFG4=";
+    const code = await buildManifest(
+      {
+        "app.js": "app",
+        "app.js.dcz": "compressed",
+        "shared.js": "dictionary",
+      },
+      "inline",
+      undefined,
+      {
+        sources: {
+          "shared.js": { match: "/app.js", hash },
+        },
+        targets: { "app.js": { hash: { dcz: hash } } },
+      }
+    );
+    const manifest = JSON.parse(code.replace(/^export default |;$/g, ""));
+    expect(manifest["/shared.js"].dictionary).toEqual({ match: "/app.js" });
+    expect(manifest["/app.js"].variants.dcz.dictionary).toEqual({ hash });
+    expect(manifest["/app.js"].data).toBe(Buffer.from("app").toString("base64"));
+    const lookup = createPublicAssetsLookup(manifest);
+    expect(lookup.hasAsset("/app.js.dcz")).toBe(true);
+    expect(servedFile(lookup.resolveAsset("/app.js.dcz", ["dcz", ""], hash))).toBe("/app.js.dcz");
+    expect(lookup.resolveAsset("/app.js.dcz", ["dcz", ""], "wrong")).toBeUndefined();
+    expect(lookup.resolveAsset("/app.js.dcz", ["dcz", ""])).toBeUndefined();
+    expect(lookup.resolveAsset("/app.js.dcz", [""], hash)).toBeUndefined();
+    expect(lookup.resolveAsset("/app.js.dcz", ["dcb", ""], hash)).toBeUndefined();
+  });
 
   const MTIME = new Date("2024-01-01T00:00:00.000Z");
   const LATER = new Date("2024-01-02T00:00:00.000Z");

@@ -12,6 +12,7 @@ import { runParallel } from "../../utils/parallel.ts";
 import { isPrefixedPublicAssetDir } from "../../config/resolvers/assets.ts";
 import { getPrerenderMeta } from "../../prerender/_meta.ts";
 import { globPublicAssets } from "../assets.ts";
+import { getDictionaryMetadata } from "../../utils/_dictionary-metadata.ts";
 
 export default function publicAssets(nitro: Nitro) {
   return [
@@ -133,6 +134,31 @@ async function getManifest(nitro: Nitro): Promise<string[] | Record<string, Part
     nitro.logger.warn(
       `Public asset \`${plainFile}\` (${files.map((file) => `\`${file}\``).join(", ")}) is not served: \`${sources.get(id)}\` is served at the same URL (\`${id}\`).`
     );
+  }
+  const { sources: dictionarySources, targets: dictionaryTargets } = getDictionaryMetadata(nitro);
+  const ids = new Map(
+    parsed
+      .filter(({ plainFile, id }) => sources.get(id) === plainFile)
+      .map(({ plainFile, id }) => [plainFile, id])
+  );
+  for (const [file, metadata] of Object.entries(dictionaryTargets)) {
+    const entry = manifest[ids.get(file)!];
+    if (!entry) {
+      continue;
+    }
+    for (const encoding of ["dcb", "dcz"] as const) {
+      const variant = entry.variants?.[encoding];
+      const hash = metadata.hash[encoding];
+      if (variant && hash) {
+        variant.dictionary = { hash };
+      }
+    }
+  }
+  for (const [file, metadata] of Object.entries(dictionarySources)) {
+    const entry = manifest[ids.get(file)!];
+    if (entry) {
+      entry.dictionary = { match: metadata.match };
+    }
   }
   // Decoding can change the order of the ids
   return Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => compare(a, b)));

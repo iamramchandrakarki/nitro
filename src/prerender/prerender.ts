@@ -446,7 +446,10 @@ export async function prerender(nitro: Nitro) {
     `Prerendered ${nitro._prerenderedRoutes.length} routes in ${prerenderTimeInMs / 1000} seconds`
   );
 
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 }

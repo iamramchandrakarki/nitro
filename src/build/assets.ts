@@ -40,7 +40,10 @@ export async function copyPublicAssets(nitro: Nitro) {
       })
     );
   }
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
   nitro.logger.success("Generated public " + prettyPath(nitro.options.output.publicDir));

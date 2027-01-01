@@ -21,7 +21,9 @@ export const NitroDefaults: NitroConfig = {
 
   // Features
   features: {},
-  experimental: {},
+  experimental: {
+    compressionDictionary: [],
+  },
   kv: {},
   devStorage: {},
   cache: {},

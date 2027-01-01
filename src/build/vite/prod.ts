@@ -105,7 +105,10 @@ export async function buildEnvironments(ctx: NitroPluginContext, builder: ViteBu
   // Call vite:compile:before hook
   await nitro.hooks.callHook("vite:compile:before", nitro);
 
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 
@@ -125,7 +128,10 @@ export async function buildEnvironments(ctx: NitroPluginContext, builder: ViteBu
   // Call compiled hook
   await nitro.hooks.callHook("compiled", nitro);
 
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 

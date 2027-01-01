@@ -91,7 +91,10 @@ async function beforeServer(nitro: Nitro, environments: Record<string, Environme
   await copyPublicAssets(nitro);
   addClientAssetsDirs(nitro, environments);
   await prerender(nitro);
-  if (nitro.options.compressPublicAssets) {
+  if (
+    nitro.options.compressPublicAssets ||
+    nitro.options.experimental.compressionDictionary?.length
+  ) {
     await compressPublicAssets(nitro);
   }
 }

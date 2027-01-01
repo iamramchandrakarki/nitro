@@ -19,6 +19,7 @@ import { mergeConfig, mergeConfigHooks } from "./_merge.ts";
 
 // Resolvers
 import { resolveAssetsOptions } from "./resolvers/assets.ts";
+import { resolveExperimentalOptions } from "./resolvers/experimental.ts";
 import { resolveCompatibilityOptions } from "./resolvers/compatibility.ts";
 import { resolveDatabaseOptions } from "./resolvers/database.ts";
 import { resolveDepsOptions } from "./resolvers/deps.ts";
@@ -48,6 +49,7 @@ const configResolvers = [
   resolveRuntimeConfigOptions,
   resolveOpenAPIOptions,
   resolveURLOptions,
+  resolveExperimentalOptions,
   resolveAssetsOptions,
   resolveKVOptions,
   resolveCacheOptions,

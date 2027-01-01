@@ -5,7 +5,10 @@ import { compressPublicAssets } from "../utils/compress.ts";
 import { createWatcher } from "../utils/watch.ts";
 
 export async function build(nitro: Nitro) {
-  if (!nitro.options.dev && nitro.options.compressPublicAssets) {
+  if (
+    !nitro.options.dev &&
+    (nitro.options.compressPublicAssets || nitro.options.experimental.compressionDictionary?.length)
+  ) {
     nitro.hooks.hookOnce("close", async () => {
       if (existsSync(nitro.options.output.publicDir)) {
         await compressPublicAssets(nitro);

@@ -18,9 +18,10 @@ vi.mock("#nitro/virtual/public-assets-data", () => ({ default: {} }));
 vi.mock(import("../../src/runtime/internal/public-assets.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
   hasAsset: (id: string) => lookup.current!.hasAsset(id),
-  resolveAsset: (id: string, encodings: readonly string[]) =>
-    lookup.current!.resolveAsset(id, encodings),
+  resolveAsset: (id: string, encodings: readonly string[], dictionaryHash?: string) =>
+    lookup.current!.resolveAsset(id, encodings, dictionaryHash),
   hasEncodedVariants: (id: string) => lookup.current!.hasEncodedVariants(id),
+  hasDictionaryVariants: (id: string) => lookup.current!.hasDictionaryVariants(id),
 }));
 
 vi.mock("#nitro/virtual/public-assets", () => ({
@@ -127,6 +128,133 @@ describe("runtime static middleware", () => {
     expect(event.res.status).not.toBe(206);
     expect(event.res.headers.get("Content-Encoding")).toBe("gzip");
     expect(event.res.headers.get("Content-Range")).toBeNull();
+  });
+
+  it("does not negotiate dictionary bytes without both matching request headers", async () => {
+    const hash = "pZGm1Av0IEBKARczz7exkNYsZb8LzaMrV7J32a2fFG4=";
+    setAssets({
+      "/app.js": {
+        etag: '"plain"',
+        mtime: MTIME,
+        type: "text/javascript",
+        size: 100,
+      },
+      "/app.js.zst": { etag: '"zstd"', size: 70 },
+      "/app.js.dcb": { etag: '"dcb"', size: 40, dictionary: { hash } },
+      "/app.js.dcz": { etag: '"dcz"', size: 40, dictionary: { hash } },
+    });
+    readAsset.mockReturnValue("body");
+    const encoded = [
+      "/app.js.dcz",
+      "dcz",
+      `"dcz"`,
+      "Origin, Accept-Encoding, Available-Dictionary",
+    ];
+    const plain = [
+      "/app.js",
+      undefined,
+      '"plain"',
+      "Origin, Accept-Encoding, Available-Dictionary",
+    ];
+    const ordinary = [
+      "/app.js.zst",
+      "zstd",
+      '"zstd"',
+      "Origin, Accept-Encoding, Available-Dictionary",
+    ];
+    const cases = [
+      { headers: {}, expected: plain },
+      { headers: { "accept-encoding": "dcz" }, expected: plain },
+      { headers: { "available-dictionary": `:${hash}:` }, expected: plain },
+      { headers: { "accept-encoding": "zstd" }, expected: ordinary },
+      {
+        headers: { "accept-encoding": "zstd", "available-dictionary": `:${hash}:` },
+        expected: ordinary,
+      },
+      {
+        headers: { "accept-encoding": "dcz", "available-dictionary": `:${hash}:` },
+        expected: encoded,
+      },
+      {
+        headers: { "accept-encoding": "dcz", "available-dictionary": hash },
+        expected: plain,
+      },
+      {
+        headers: { "accept-encoding": "dcz", "available-dictionary": ":different:" },
+        expected: plain,
+      },
+      {
+        headers: { "accept-encoding": "dcz;q=0, zstd", "available-dictionary": `:${hash}:` },
+        expected: ordinary,
+      },
+    ];
+    for (const { headers, expected } of cases) {
+      const event = mockEvent("http://localhost/app.js", {
+        headers: headers as Record<string, string>,
+      });
+      event.res.headers.set("Vary", "Origin");
+      expect(await handler(event)).toBe("body");
+      expectRead(expected[0] as string);
+      expect(event.res.headers.get("Content-Encoding")).toBe(expected[1] ?? null);
+      expect(event.res.headers.get("ETag")).toBe(expected[2]);
+      expect(event.res.headers.get("Vary")).toBe(expected[3]);
+    }
+  });
+
+  it("negotiates direct sidecar requests only with a matching dictionary hash", async () => {
+    const hash = "pZGm1Av0IEBKARczz7exkNYsZb8LzaMrV7J32a2fFG4=";
+    setAssets({
+      "/app.js": { etag: '"plain"', mtime: MTIME, type: "text/javascript", size: 100 },
+      "/app.js.dcz": { etag: '"dcz"', size: 40, dictionary: { hash } },
+    });
+    readAsset.mockReturnValue("body");
+    const event = mockEvent("http://localhost/app.js.dcz", {
+      headers: { "accept-encoding": "dcz", "available-dictionary": `:${hash}:` },
+    });
+    expect(await handler(event)).toBe("body");
+    expectRead("/app.js.dcz");
+    expect(event.res.headers.get("Content-Encoding")).toBe("dcz");
+    expect(event.res.headers.get("Vary")).toBe("Accept-Encoding, Available-Dictionary");
+
+    readAsset.mockClear();
+    const missing = mockEvent("http://localhost/app.js.dcz", {
+      headers: { "accept-encoding": "dcz" },
+    });
+    expect(await handler(missing)).toBeUndefined();
+    expect(readAsset).not.toHaveBeenCalled();
+    expect(missing.res.headers.get("Vary")).toBe("Accept-Encoding, Available-Dictionary");
+  });
+
+  it("advertises a raw dictionary on its responses but not on its targets", async () => {
+    setAssets({
+      "/shared.js": {
+        etag: '"source"',
+        mtime: MTIME,
+        type: "text/javascript",
+        size: 100,
+        dictionary: { match: "/app/*" },
+      },
+      "/shared.js.br": { etag: '"br"', size: 40 },
+      "/app.js": { etag: '"app"', mtime: MTIME, type: "text/javascript", size: 100 },
+    });
+    readAsset.mockReturnValue("body");
+    for (const [path, acceptEncoding, encoding] of [
+      ["/shared.js", "", undefined],
+      ["/shared.js", "br", "br"],
+      ["/app.js", "", undefined],
+    ] as const) {
+      const event = mockEvent(`http://localhost${path}`, {
+        headers: { "accept-encoding": acceptEncoding },
+      });
+      expect(await handler(event)).toBe("body");
+      expect(readAsset).toHaveBeenLastCalledWith(path, {
+        encoding,
+        range: undefined,
+      });
+      expect(event.res.headers.get("Use-As-Dictionary")).toBe(
+        path === "/shared.js" ? 'match="/app/*", type="raw"' : null
+      );
+    }
   });
 
   describe("byte ranges", () => {
