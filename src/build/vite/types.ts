@@ -1,9 +1,10 @@
-import type { TransformResult, Plugin as VitePlugin } from "vite";
+import type { TransformResult, ViteBuilder, Plugin as VitePlugin } from "vite";
 import type { getBundlerConfig } from "./bundler.ts";
 import type { Nitro, NitroConfig, NitroModule, NitroServiceConfig } from "nitro/types";
 import type { RunnerManager } from "env-runner";
 import type { NitroDevApp } from "../../dev/app.ts";
 import type { AssetsImportState } from "./_assets.ts";
+import type { NitroViteOptions } from "./options.ts";
 
 export type { ViteServiceConfig } from "nitro/types";
 
@@ -20,7 +21,7 @@ declare module "vite" {
   }
 }
 
-export interface NitroPluginConfig extends NitroConfig {
+export interface NitroPluginConfig extends NitroConfig, NitroViteOptions {
   /**
    * Existing Nitro instance to use instead of creating one (for frameworks that create Nitro themselves).
    */
@@ -40,6 +41,25 @@ export interface NitroVitePluginAPI {
    * itself (`/@vite/`, `/@fs/` and `/@id/` paths, middleware mounted on a route).
    */
   readonly nitro: Nitro | undefined;
+
+  /**
+   * Register an externally built environment before the root framework `buildApp` hook returns.
+   * Nitro skips its local build and waits for `build` before consuming the environment output.
+   *
+   * @experimental
+   */
+  registerExternalEnvironmentBuild(
+    environment: ViteBuilder["environments"][string],
+    build: PromiseLike<unknown>
+  ): ExternalEnvironmentBuild;
+}
+
+/** @experimental An externally started Vite environment build. */
+export interface ExternalEnvironmentBuild {
+  /** A wrapper with the boolean `isBuilt` flag Vite uses to skip an environment build. */
+  environment: ViteBuilder["environments"][string];
+  /** Resolves after the external process has finished writing the environment output. */
+  done: Promise<void>;
 }
 
 export interface NitroPluginContext {
@@ -64,4 +84,6 @@ export interface NitroPluginContext {
   _pluginModules?: VitePlugin[];
   _nitroEnvAliases?: string[];
   _assetsImport?: AssetsImportState;
+  _builder?: ViteBuilder;
+  _externalBuilds: Map<string, Promise<void>>;
 }

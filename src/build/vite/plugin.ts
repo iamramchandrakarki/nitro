@@ -42,6 +42,7 @@ import { nitroServiceWasm } from "./_service-wasm.ts";
 import { resolveNitroFsDeny } from "./_fs-deny.ts";
 import { importVite, setRunningVite, viteImportOptions } from "./_import.ts";
 import { isVitest, nitroVitest } from "./vitest.ts";
+import { externalBuildRegistration } from "./external.ts";
 
 // https://vite.dev/guide/api-environment-plugins
 // https://vite.dev/guide/api-environment-frameworks.html
@@ -66,6 +67,7 @@ export function nitro(pluginConfig: NitroPluginConfig = {}): VitePlugin[] {
     nitroServiceEntry(ctx),
     nitroServiceWasm(ctx),
     nitroPrepare(ctx),
+    externalBuildRegistration(ctx),
     nitroDevServiceProxy(ctx),
     nitroRequireExternals(),
     nitroPreviewPlugin(ctx),
@@ -431,6 +433,9 @@ function nitroPrepare(ctx: NitroPluginContext): VitePlugin {
       // Clean the output directory before any environment is built
       order: "pre",
       async handler() {
+        if (ctx.pluginConfig.prepare === false) {
+          return;
+        }
         debug("[prepare] Preparing output directory");
         const nitro = ctx.nitro!;
         await prepare(nitro, {
@@ -447,6 +452,7 @@ function createContext(pluginConfig: NitroPluginConfig): NitroPluginContext {
   return {
     pluginConfig,
     services: {},
+    _externalBuilds: new Map(),
     _entryPoints: {},
   };
 }

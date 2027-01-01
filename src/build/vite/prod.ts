@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { writeBuildInfo } from "../info.ts";
 import { readFile, rm } from "node:fs/promises";
 import { isTest, isCI } from "std-env";
+import { waitExternalEnvironmentBuilds } from "./external.ts";
 import { readBuiltServiceEntry } from "./services.ts";
 import { markBuiltInProcess } from "./_state.ts";
 import { writeAssetsManifest } from "./_assets-build.ts";
@@ -29,9 +30,31 @@ export async function buildEnvironments(ctx: NitroPluginContext, builder: ViteBu
   // Stage 1: Build all environments before Nitro
   // ----------------------------------------------
 
+  try {
+    for (const [envName, env] of Object.entries(builder.environments)) {
+      // prettier-ignore
+      const fmtName = BuilderNames[envName] || (envName.length <= 3 ? envName.toUpperCase() : envName[0].toUpperCase() + envName.slice(1));
+      if (envName === "nitro" || !env.config.build.rollupOptions.input || env.isBuilt) {
+        if (!["nitro", "ssr", "client"].includes(envName)) {
+          nitro.logger.info(
+            env.isBuilt
+              ? `Skipping ${fmtName} (already built)`
+              : `Skipping ${fmtName} (no input defined)`
+          );
+        }
+        continue;
+      }
+      if (!isTest && !isCI && nitro.options.logLevel > 2) console.log();
+      nitro.logger.start(`Building [${fmtName}]`);
+      await builder.build(env);
+    }
+
+    await waitExternalEnvironmentBuilds(ctx);
+  } finally {
+    ctx._externalBuilds.clear();
+  }
+
   for (const [envName, env] of Object.entries(builder.environments)) {
-    // prettier-ignore
-    const fmtName = BuilderNames[envName] || (envName.length <= 3 ? envName.toUpperCase() : envName[0].toUpperCase() + envName.slice(1));
     if (env.isBuilt && ctx.services[envName] && !ctx._entryPoints[envName]) {
       const outDir = resolve(env.config.root, env.config.build.outDir);
       const entry = await readBuiltServiceEntry(outDir);
@@ -39,19 +62,6 @@ export async function buildEnvironments(ctx: NitroPluginContext, builder: ViteBu
         ctx._entryPoints[envName] = entry;
       }
     }
-    if (envName === "nitro" || !env.config.build.rollupOptions.input || env.isBuilt) {
-      if (!["nitro", "ssr", "client"].includes(envName)) {
-        nitro.logger.info(
-          env.isBuilt
-            ? `Skipping ${fmtName} (already built)`
-            : `Skipping ${fmtName} (no input defined)`
-        );
-      }
-      continue;
-    }
-    if (!isTest && !isCI && nitro.options.logLevel > 2) console.log();
-    nitro.logger.start(`Building [${fmtName}]`);
-    await builder.build(env);
   }
 
   // Page template: the client HTML built by Vite when the renderer template is the client input
